@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import '../core/network/api_response_parser.dart';
 import '../config/api_config.dart';
 
 class LoginResult {
@@ -154,14 +155,20 @@ class HttpAuthRepository implements AuthRepository {
           )
           .timeout(timeout);
 
-      final body = _decodeBody(response.bodyBytes).trim();
-      final data = _decodeObject(body);
-      final message = _messageFrom(data, body);
+      final body = ApiResponseParser.decodeBody(response.bodyBytes).trim();
+      final data = ApiResponseParser.decodeObject(body);
+      final message = ApiResponseParser.messageFrom(data, body);
       final statusIsSuccess =
           response.statusCode >= 200 && response.statusCode < 300;
-      final backendSuccess = _backendSuccess(data);
+      final backendSuccess = ApiResponseParser.backendSuccess(
+        data,
+        extraSuccessKeys: const ['autenticado', 'authenticated'],
+        inferFailureFromMessage: true,
+      );
 
-      if (statusIsSuccess && backendSuccess != false && !_looksLikeHtml(body)) {
+      if (statusIsSuccess &&
+          backendSuccess != false &&
+          !ApiResponseParser.looksLikeHtml(body)) {
         return LoginResult(isSuccess: true, message: message, data: data);
       }
 
@@ -195,106 +202,6 @@ class HttpAuthRepository implements AuthRepository {
         message: 'El servidor devolvió una respuesta no válida.',
       );
     }
-  }
-
-  Map<String, Object?> _decodeObject(String body) {
-    if (body.isEmpty || _looksLikeHtml(body)) return const {};
-    try {
-      final decoded = jsonDecode(body);
-      if (decoded is! Map) return const {};
-      return Map<String, Object?>.from(decoded);
-    } on FormatException {
-      // Algunos servicios PHP devuelven un mensaje de texto en vez de JSON.
-      return const {};
-    }
-  }
-
-  String _decodeBody(List<int> bytes) {
-    // JSON usa UTF-8. El respaldo Latin-1 tolera respuestas PHP sin charset.
-    try {
-      return utf8.decode(bytes);
-    } on FormatException {
-      return latin1.decode(bytes);
-    }
-  }
-
-  bool? _backendSuccess(Map<String, Object?> data) {
-    final error = data['error'];
-    if (error != null && error != false && error.toString().trim().isNotEmpty) {
-      return false;
-    }
-
-    for (final key in const ['success', 'ok', 'autenticado', 'authenticated']) {
-      final value = data[key];
-      if (value is bool) return value;
-      if (value is num) return value != 0;
-      if (value is String) {
-        final normalized = value.toLowerCase().trim();
-        if (const [
-          'true',
-          'ok',
-          'success',
-          'exito',
-          'éxito',
-        ].contains(normalized)) {
-          return true;
-        }
-        if (const ['false', 'error', 'failed', 'fallo'].contains(normalized)) {
-          return false;
-        }
-      }
-    }
-
-    final status = (data['status'] ?? data['estado'])
-        ?.toString()
-        .toLowerCase()
-        .trim();
-    if (status != null) {
-      if (const ['ok', 'success', 'exito', 'éxito'].contains(status)) {
-        return true;
-      }
-      if (const ['error', 'failed', 'fallo'].contains(status)) return false;
-    }
-
-    final message = _messageFrom(data, '');
-    if (message != null) {
-      final normalized = message.toLowerCase();
-      if (const [
-        'incorrect',
-        'invál',
-        'invalid',
-        'deneg',
-        'no existe',
-        'error',
-        'falló',
-      ].any(normalized.contains)) {
-        return false;
-      }
-    }
-    return null;
-  }
-
-  String? _messageFrom(Map<String, Object?> data, String rawBody) {
-    for (final key in const [
-      'mensaje',
-      'message',
-      'error',
-      'detalle',
-      'detail',
-    ]) {
-      final value = data[key];
-      if (value is String && value.trim().isNotEmpty) return value.trim();
-    }
-    if (data.isEmpty && rawBody.isNotEmpty && !_looksLikeHtml(rawBody)) {
-      return rawBody.length <= 180 ? rawBody : null;
-    }
-    return null;
-  }
-
-  bool _looksLikeHtml(String value) {
-    final normalized = value.toLowerCase();
-    return normalized.startsWith('<!doctype html') ||
-        normalized.startsWith('<html');
   }
 
   @override

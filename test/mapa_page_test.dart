@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:agrovida_movil/data/auth_repository.dart';
 import 'package:agrovida_movil/data/terreno_repository.dart';
 import 'package:agrovida_movil/models/terreno.dart';
 import 'package:agrovida_movil/screens/mapa_page.dart';
@@ -12,7 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   testWidgets(
-    'dibuja, deshace, guarda y conserva la identidad visual del lote',
+    'dibuja, deshace, guarda y conserva la identidad visual del mapa',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(393, 852);
@@ -37,7 +38,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Delimitar lote'));
+      await tester.tap(find.text('Delimitar área'));
       await tester.pumpAndSettle();
       FilledButton saveButton() => tester.widget<FilledButton>(
         find.widgetWithText(FilledButton, 'Guardar lote'),
@@ -104,9 +105,9 @@ void main() {
       final polygons = tester
           .widget<PolygonLayer>(find.byType(PolygonLayer))
           .polygons;
-      expect(polygons[1].borderColor, isNot(polygons[3].borderColor));
+      expect(polygons[1].borderColor, polygons[3].borderColor);
 
-      await tester.tap(find.text('Delimitar lote'));
+      await tester.tap(find.text('Delimitar área'));
       await tester.pumpAndSettle();
       await tester.tapAt(const Offset(100, 300));
       await tester.pump(const Duration(milliseconds: 400));
@@ -188,7 +189,7 @@ void main() {
         );
 
         if (cycle == 0) {
-          await tester.tap(find.text('Delimitar lote'));
+          await tester.tap(find.text('Delimitar área'));
           await tester.pumpAndSettle();
           for (final point in [
             const Offset(85, 270),
@@ -237,6 +238,78 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
       expect(providers.every((provider) => provider.disposeCount == 1), isTrue);
+    },
+  );
+
+  testWidgets(
+    'muestra el resumen seleccionado y protege terrenos de otros usuarios',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(393, 852);
+      addTearDown(tester.view.reset);
+      final store = TerrenoStore(MapTestRepository());
+      addTearDown(store.dispose);
+      final now = DateTime(2026, 9, 26);
+      await store.crear(
+        Terreno(
+          trabajadorPublicId: 'worker-own',
+          nombre: 'Lote propio',
+          propietario: 'Andrea',
+          latitud: 14.6349,
+          longitud: -90.5069,
+          creadoEn: now,
+        ),
+      );
+      await store.crear(
+        Terreno(
+          trabajadorPublicId: 'worker-other',
+          nombre: 'Lote compartido',
+          propietario: 'Carlos',
+          latitud: 15.15,
+          longitud: -91.05,
+          creadoEn: now.add(const Duration(minutes: 1)),
+        ),
+      );
+      var openedList = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MapaPage(
+              terrenoStore: store,
+              authenticatedUser: const AuthenticatedUser(
+                workerPublicId: 'worker-own',
+                username: 'andrea',
+                email: 'andrea@agrovida.local',
+                names: 'Andrea',
+                lastNames: '',
+                role: 'Trabajador',
+              ),
+              onOpenTerrains: () => openedList = true,
+              tileProviderFactory: MapTestTiles.new,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('1 terrenos visibles'), findsOneWidget);
+      expect(find.textContaining('1 tuyos'), findsOneWidget);
+      await tester.tap(find.text('Ver lista'));
+      expect(openedList, isTrue);
+
+      await tester.tap(find.bySemanticsLabel('Terreno Lote propio'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Vista general'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Todas'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Terreno Lote compartido'));
+      await tester.pumpAndSettle();
+      expect(find.text('Solo lectura'), findsOneWidget);
+      expect(find.text('Editar terreno'), findsNothing);
+      expect(find.text('Ver detalle'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 }

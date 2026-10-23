@@ -11,7 +11,22 @@ abstract interface class TerrenoRepository {
   Future<void> eliminar(int id);
 }
 
-class SqliteTerrenoRepository implements TerrenoRepository {
+abstract interface class TerrenoPorTrabajadorRepository {
+  Future<List<Terreno>> obtenerPorTrabajador(String workerPublicId);
+}
+
+abstract interface class TerrenoSyncRepository {
+  Future<void> sincronizarTrabajador(
+    String workerPublicId,
+    List<Terreno> terrenos,
+  );
+}
+
+class SqliteTerrenoRepository
+    implements
+        TerrenoRepository,
+        TerrenoPorTrabajadorRepository,
+        TerrenoSyncRepository {
   SqliteTerrenoRepository._();
 
   static final SqliteTerrenoRepository instance = SqliteTerrenoRepository._();
@@ -21,6 +36,66 @@ class SqliteTerrenoRepository implements TerrenoRepository {
     final db = await AgrovidaDatabase.instance.database;
     final rows = await db.query('terrenos', orderBy: 'creado_en DESC');
     return rows.map(Terreno.fromMap).toList(growable: false);
+  }
+
+  @override
+  Future<List<Terreno>> obtenerPorTrabajador(String workerPublicId) async {
+    final normalizedWorkerId = workerPublicId.trim().toLowerCase();
+    if (normalizedWorkerId.isEmpty) return const [];
+
+    final db = await AgrovidaDatabase.instance.database;
+    final rows = await db.query(
+      'terrenos',
+      where: 'LOWER(trabajador_public_id) = ?',
+      whereArgs: [normalizedWorkerId],
+      orderBy: 'creado_en DESC',
+    );
+    return rows.map(Terreno.fromMap).toList(growable: false);
+  }
+
+  @override
+  Future<void> sincronizarTrabajador(
+    String workerPublicId,
+    List<Terreno> terrenos,
+  ) async {
+    final normalizedWorkerId = workerPublicId.trim().toLowerCase();
+    if (normalizedWorkerId.isEmpty) {
+      throw ArgumentError('El trabajador debe tener un identificador.');
+    }
+
+    final db = await AgrovidaDatabase.instance.database;
+    await db.transaction((transaction) async {
+      for (final terreno in terrenos) {
+        final parcelaPublicId = terreno.parcelaPublicId.trim();
+        if (parcelaPublicId.isEmpty) continue;
+
+        final existing = await transaction.query(
+          'terrenos',
+          columns: const ['id'],
+          where: 'LOWER(trabajador_public_id) = ? AND parcela_public_id = ?',
+          whereArgs: [normalizedWorkerId, parcelaPublicId],
+          limit: 1,
+        );
+        final localId = existing.isEmpty ? null : existing.first['id'] as int?;
+        final synced = terreno.copyWith(
+          id: localId,
+          trabajadorPublicId: normalizedWorkerId,
+          parcelaPublicId: parcelaPublicId,
+        );
+        final values = synced.toMap()..remove('id');
+
+        if (localId == null) {
+          await transaction.insert('terrenos', values);
+        } else {
+          await transaction.update(
+            'terrenos',
+            values,
+            where: 'id = ?',
+            whereArgs: [localId],
+          );
+        }
+      }
+    });
   }
 
   @override

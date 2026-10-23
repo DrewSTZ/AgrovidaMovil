@@ -1,12 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 
+import '../data/actividad_repository.dart';
 import '../data/auth_repository.dart';
+import '../data/diagnostico_repository.dart';
 import '../data/parcela_repository.dart';
 import '../models/terreno.dart';
 import '../state/terreno_creation.dart';
 import '../state/terreno_store.dart';
+import 'cuenta_page.dart';
 import 'diagnostico_page.dart';
 import 'inicio_page.dart';
 import 'mapa_page.dart';
@@ -20,6 +25,8 @@ class AppShell extends StatefulWidget {
     required this.authenticatedUser,
     required this.onLogout,
     this.parcelaRepository,
+    this.actividadApiRepository,
+    this.diagnosticoApiRepository,
     this.mapTileProviderFactory,
   });
 
@@ -28,6 +35,8 @@ class AppShell extends StatefulWidget {
   final AuthenticatedUser authenticatedUser;
   final Future<void> Function() onLogout;
   final ParcelaRepository? parcelaRepository;
+  final ActividadApiRepository? actividadApiRepository;
+  final DiagnosticoApiRepository? diagnosticoApiRepository;
   final TileProvider Function()? mapTileProviderFactory;
 
   @override
@@ -48,11 +57,23 @@ class _AppShellState extends State<AppShell> {
 
   int _selectedIndex = 0;
   Terreno? _terrenoParaMapa;
+  bool _iniciarDelimitacionMapa = false;
 
   @override
   void initState() {
     super.initState();
-    widget.terrenoStore.cargar();
+    _configurarParcelas();
+  }
+
+  @override
+  void didUpdateWidget(covariant AppShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.authenticatedUser.workerPublicId !=
+            widget.authenticatedUser.workerPublicId ||
+        oldWidget.terrenoStore != widget.terrenoStore ||
+        oldWidget.parcelaRepository != widget.parcelaRepository) {
+      _configurarParcelas();
+    }
   }
 
   @override
@@ -72,19 +93,31 @@ class _AppShellState extends State<AppShell> {
       ),
       1 => TerrenosPage(
         terrenoStore: widget.terrenoStore,
+        authenticatedUser: widget.authenticatedUser,
         onShowOnMap: _showTerrenoOnMap,
-        onCreateTerreno: _crearTerreno,
+        onStartDelimitation: _startTerrainDelimitation,
+        onOpenAccount: _openAccount,
         onUpdateTerreno: _editarTerreno,
         onDeleteTerreno: _eliminarTerreno,
+        actividadApiRepository: widget.actividadApiRepository,
       ),
       2 => MapaPage(
         terrenoStore: widget.terrenoStore,
         terrenoInicial: _terrenoParaMapa,
+        authenticatedUser: widget.authenticatedUser,
+        actividadApiRepository: widget.actividadApiRepository,
+        onOpenTerrains: () => _selectSection(1),
         tileProviderFactory: widget.mapTileProviderFactory,
+        iniciarDelimitacion: _iniciarDelimitacionMapa,
         onCreateTerreno: _crearTerreno,
         onUpdateTerreno: _editarTerreno,
       ),
-      _ => const DiagnosticoPage(),
+      _ => DiagnosticoPage(
+        authenticatedUser: widget.authenticatedUser,
+        terrenoStore: widget.terrenoStore,
+        apiRepository: widget.diagnosticoApiRepository,
+        onOpenAccount: _openAccount,
+      ),
     };
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -110,32 +143,42 @@ class _AppShellState extends State<AppShell> {
             child: KeyedSubtree(key: ValueKey(_selectedIndex), child: page),
           ),
         ),
-        bottomNavigationBar: NavigationBar(
-          maintainBottomViewPadding: true,
-          selectedIndex: _selectedIndex,
-          onDestinationSelected: _selectSection,
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home),
-              label: 'Inicio',
+        bottomNavigationBar: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            border: Border(
+              top: BorderSide(
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
             ),
-            NavigationDestination(
-              icon: Icon(Icons.grid_view_outlined),
-              selectedIcon: Icon(Icons.grid_view_rounded),
-              label: 'Terrenos',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.location_on_outlined),
-              selectedIcon: Icon(Icons.location_on),
-              label: 'Mapa',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.eco_outlined),
-              selectedIcon: Icon(Icons.eco),
-              label: 'Diagnóstico',
-            ),
-          ],
+          ),
+          child: NavigationBar(
+            maintainBottomViewPadding: true,
+            selectedIndex: _selectedIndex,
+            onDestinationSelected: _selectSection,
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.home_outlined),
+                selectedIcon: Icon(Icons.home_rounded),
+                label: 'Inicio',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.layers_outlined),
+                selectedIcon: Icon(Icons.layers_rounded),
+                label: 'Terrenos',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.map_outlined),
+                selectedIcon: Icon(Icons.map_rounded),
+                label: 'Mapa',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.document_scanner_outlined),
+                selectedIcon: Icon(Icons.document_scanner_rounded),
+                label: 'Diagnóstico',
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -145,12 +188,26 @@ class _AppShellState extends State<AppShell> {
     setState(() {
       _selectedIndex = index;
       _terrenoParaMapa = null;
+      _iniciarDelimitacionMapa = false;
     });
+  }
+
+  void _configurarParcelas() {
+    final repository = widget.parcelaRepository;
+    unawaited(
+      widget.terrenoStore.configurarTrabajador(
+        workerPublicId: widget.authenticatedUser.workerPublicId,
+        remoteRepository: repository is ParcelaSyncRepository
+            ? repository as ParcelaSyncRepository
+            : null,
+      ),
+    );
   }
 
   void _showTerrenoOnMap(Terreno terreno) {
     setState(() {
       _terrenoParaMapa = terreno;
+      _iniciarDelimitacionMapa = false;
       _selectedIndex = 2;
     });
     ScaffoldMessenger.of(context)
@@ -160,10 +217,34 @@ class _AppShellState extends State<AppShell> {
       );
   }
 
+  void _startTerrainDelimitation() {
+    setState(() {
+      _terrenoParaMapa = null;
+      _iniciarDelimitacionMapa = true;
+      _selectedIndex = 2;
+    });
+  }
+
+  void _openAccount() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (context) => CuentaPage(
+          user: widget.authenticatedUser,
+          terrenoStore: widget.terrenoStore,
+          onOpenSection: _selectSection,
+          onLogout: widget.onLogout,
+        ),
+      ),
+    );
+  }
+
   Future<TerrenoCreationResult> _crearTerreno(Terreno terreno) async {
+    final terrenoConAutor = terreno.copyWith(
+      trabajadorPublicId: _currentOwnerKey,
+    );
     final parcelas = widget.parcelaRepository;
     if (parcelas == null) {
-      await widget.terrenoStore.crear(terreno);
+      await widget.terrenoStore.crear(terrenoConAutor);
       return const TerrenoCreationResult(
         isSuccess: true,
         message: 'Terreno guardado en el teléfono.',
@@ -181,7 +262,7 @@ class _AppShellState extends State<AppShell> {
 
     final remoteResult = await parcelas.crear(
       workerPublicId: workerPublicId,
-      terreno: terreno,
+      terreno: terrenoConAutor,
     );
     if (!remoteResult.isSuccess) {
       return TerrenoCreationResult(
@@ -192,7 +273,7 @@ class _AppShellState extends State<AppShell> {
 
     try {
       await widget.terrenoStore.crear(
-        terreno.copyWith(parcelaPublicId: remoteResult.parcelaPublicId),
+        terrenoConAutor.copyWith(parcelaPublicId: remoteResult.parcelaPublicId),
       );
       if (remoteResult.parcelaPublicId.isEmpty) {
         return const TerrenoCreationResult(
@@ -283,9 +364,12 @@ class _AppShellState extends State<AppShell> {
       );
     }
 
+    final terrenoConAutor = terreno.trabajadorPublicId.isEmpty
+        ? terreno.copyWith(trabajadorPublicId: _currentOwnerKey)
+        : terreno;
     final parcelas = widget.parcelaRepository;
     if (parcelas == null) {
-      await widget.terrenoStore.actualizar(terreno);
+      await widget.terrenoStore.actualizar(terrenoConAutor);
       return const TerrenoUpdateResult(
         isSuccess: true,
         message: 'Terreno actualizado.',
@@ -310,8 +394,8 @@ class _AppShellState extends State<AppShell> {
 
     final remoteResult = await parcelas.editar(
       workerPublicId: workerPublicId,
-      parcelaPublicId: terreno.parcelaPublicId,
-      terreno: terreno,
+      parcelaPublicId: terrenoConAutor.parcelaPublicId,
+      terreno: terrenoConAutor,
     );
     if (!remoteResult.isSuccess) {
       return TerrenoUpdateResult(
@@ -321,7 +405,7 @@ class _AppShellState extends State<AppShell> {
     }
 
     try {
-      await widget.terrenoStore.actualizar(terreno);
+      await widget.terrenoStore.actualizar(terrenoConAutor);
       return TerrenoUpdateResult(
         isSuccess: true,
         message: remoteResult.message ?? 'Parcela actualizada correctamente.',
@@ -333,5 +417,18 @@ class _AppShellState extends State<AppShell> {
             'La parcela se actualizó en el servidor, pero no se pudo actualizar la copia del teléfono.',
       );
     }
+  }
+
+  String get _currentOwnerKey {
+    final user = widget.authenticatedUser;
+    for (final value in [
+      user.workerPublicId,
+      user.publicId,
+      user.accountIdentifier,
+    ]) {
+      final normalized = value.trim().toLowerCase();
+      if (normalized.isNotEmpty) return normalized;
+    }
+    return '';
   }
 }

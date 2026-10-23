@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import '../core/network/api_response_parser.dart';
 import '../config/api_config.dart';
 import '../models/terreno.dart';
 
@@ -19,6 +20,22 @@ class ParcelaResult {
   final String? message;
   final Map<String, Object?> data;
   final String parcelaPublicId;
+}
+
+class ParcelasListadoResult {
+  const ParcelasListadoResult({
+    required this.isSuccess,
+    this.parcelas = const [],
+    this.message,
+  });
+
+  final bool isSuccess;
+  final List<Terreno> parcelas;
+  final String? message;
+}
+
+abstract interface class ParcelaSyncRepository {
+  Future<ParcelasListadoResult> listar({required String workerPublicId});
 }
 
 abstract interface class ParcelaRepository {
@@ -41,7 +58,8 @@ abstract interface class ParcelaRepository {
   void dispose();
 }
 
-class HttpParcelaRepository implements ParcelaRepository {
+class HttpParcelaRepository
+    implements ParcelaRepository, ParcelaSyncRepository {
   HttpParcelaRepository({
     http.Client? client,
     this.timeout = const Duration(seconds: 15),
@@ -51,6 +69,89 @@ class HttpParcelaRepository implements ParcelaRepository {
   final http.Client _client;
   final bool _ownsClient;
   final Duration timeout;
+
+  @override
+  Future<ParcelasListadoResult> listar({required String workerPublicId}) async {
+    final normalizedWorkerId = workerPublicId.trim();
+    if (normalizedWorkerId.isEmpty) {
+      return const ParcelasListadoResult(
+        isSuccess: false,
+        message: 'Vuelve a iniciar sesión para consultar las parcelas.',
+      );
+    }
+
+    try {
+      final url = ApiConfig.parcelasGetUrl.replace(
+        queryParameters: {'trabajador_public_id': normalizedWorkerId},
+      );
+      final response = await _client
+          .get(
+            url,
+            headers: const {
+              'Accept': 'application/json',
+              'ngrok-skip-browser-warning': 'true',
+            },
+          )
+          .timeout(timeout);
+      final body = ApiResponseParser.decodeBody(response.bodyBytes).trim();
+      if (ApiResponseParser.looksLikeHtml(body)) {
+        return const ParcelasListadoResult(
+          isSuccess: false,
+          message: 'El servidor no devolvió la lista de parcelas.',
+        );
+      }
+      final decoded = jsonDecode(body);
+      final data = decoded is Map
+          ? Map<String, Object?>.from(decoded)
+          : const <String, Object?>{};
+      final statusIsSuccess =
+          response.statusCode >= 200 && response.statusCode < 300;
+      if (!statusIsSuccess || ApiResponseParser.backendSuccess(data) == false) {
+        return ParcelasListadoResult(
+          isSuccess: false,
+          message:
+              ApiResponseParser.messageFrom(data, body) ??
+              'El servidor no pudo consultar las parcelas.',
+        );
+      }
+
+      final rawParcelas = decoded is List ? decoded : _readParcelasList(data);
+      final parcelas = <Terreno>[];
+      for (final rawParcela in rawParcelas) {
+        if (rawParcela is! Map) continue;
+        final parcela = _terrenoFromBackend(
+          Map<String, Object?>.from(rawParcela),
+          fallbackWorkerPublicId: normalizedWorkerId,
+        );
+        if (parcela != null) parcelas.add(parcela);
+      }
+      return ParcelasListadoResult(
+        isSuccess: true,
+        parcelas: List.unmodifiable(parcelas),
+        message: ApiResponseParser.messageFrom(data, ''),
+      );
+    } on TimeoutException {
+      return const ParcelasListadoResult(
+        isSuccess: false,
+        message: 'El servidor tardó demasiado en consultar las parcelas.',
+      );
+    } on SocketException {
+      return const ParcelasListadoResult(
+        isSuccess: false,
+        message: 'Sin conexión. Se mostrarán las parcelas guardadas.',
+      );
+    } on http.ClientException {
+      return const ParcelasListadoResult(
+        isSuccess: false,
+        message: 'No se pudo conectar con el servidor de parcelas.',
+      );
+    } on FormatException {
+      return const ParcelasListadoResult(
+        isSuccess: false,
+        message: 'El servidor devolvió una lista de parcelas no válida.',
+      );
+    }
+  }
 
   @override
   Future<ParcelaResult> crear({
@@ -161,14 +262,16 @@ class HttpParcelaRepository implements ParcelaRepository {
           )
           .timeout(timeout);
 
-      final body = _decodeBody(response.bodyBytes).trim();
-      final data = _decodeObject(body);
-      final message = _messageFrom(data, body);
+      final body = ApiResponseParser.decodeBody(response.bodyBytes).trim();
+      final data = ApiResponseParser.decodeObject(body);
+      final message = ApiResponseParser.messageFrom(data, body);
       final statusIsSuccess =
           response.statusCode >= 200 && response.statusCode < 300;
-      final backendSuccess = _backendSuccess(data);
+      final backendSuccess = ApiResponseParser.backendSuccess(data);
 
-      if (statusIsSuccess && backendSuccess != false && !_looksLikeHtml(body)) {
+      if (statusIsSuccess &&
+          backendSuccess != false &&
+          !ApiResponseParser.looksLikeHtml(body)) {
         return ParcelaResult(
           isSuccess: true,
           message: message ?? successMessage,
@@ -292,86 +395,104 @@ class HttpParcelaRepository implements ParcelaRepository {
     };
   }
 
-  Map<String, Object?> _decodeObject(String body) {
-    if (body.isEmpty || _looksLikeHtml(body)) return const {};
-    try {
-      final decoded = jsonDecode(body);
-      if (decoded is! Map) return const {};
-      return Map<String, Object?>.from(decoded);
-    } on FormatException {
-      return const {};
-    }
-  }
-
-  String _decodeBody(List<int> bytes) {
-    try {
-      return utf8.decode(bytes);
-    } on FormatException {
-      return latin1.decode(bytes);
-    }
-  }
-
-  bool? _backendSuccess(Map<String, Object?> data) {
-    final error = data['error'];
-    if (error != null && error != false && error.toString().trim().isNotEmpty) {
-      return false;
-    }
-
-    for (final key in const ['success', 'ok']) {
+  List<Object?> _readParcelasList(Map<String, Object?> data) {
+    for (final key in const ['parcelas', 'data', 'resultado']) {
       final value = data[key];
-      if (value is bool) return value;
-      if (value is num) return value != 0;
-      if (value is String) {
-        final normalized = value.toLowerCase().trim();
-        if (const [
-          'true',
-          'ok',
-          'success',
-          'exito',
-          'éxito',
-        ].contains(normalized)) {
-          return true;
-        }
-        if (const ['false', 'error', 'failed', 'fallo'].contains(normalized)) {
-          return false;
-        }
+      if (value is List) return value;
+      if (value is Map) {
+        final nested = value['parcelas'];
+        if (nested is List) return nested;
       }
     }
+    return const [];
+  }
 
-    final status = (data['status'] ?? data['estado'])
-        ?.toString()
-        .toLowerCase()
-        .trim();
-    if (status != null) {
-      if (const ['ok', 'success', 'exito', 'éxito'].contains(status)) {
-        return true;
+  Terreno? _terrenoFromBackend(
+    Map<String, Object?> data, {
+    required String fallbackWorkerPublicId,
+  }) {
+    String read(Map<String, Object?> source, List<String> keys) {
+      for (final key in keys) {
+        final value = source[key]?.toString().trim() ?? '';
+        if (value.isNotEmpty && value.toLowerCase() != 'null') return value;
       }
-      if (const ['error', 'failed', 'fallo'].contains(status)) return false;
+      return '';
     }
-    return null;
+
+    final publicId = read(data, const [
+      'publicId',
+      'public_id',
+      'parcelaPublicId',
+      'parcela_public_id',
+    ]);
+    if (publicId.isEmpty) return null;
+
+    final rawFinca = data['finca'];
+    final finca = rawFinca is Map
+        ? rawFinca.map((key, value) => MapEntry(key.toString(), value))
+        : const <String, Object?>{};
+    final rawPuntos = data['puntos'];
+    final orderedPoints = <({int orden, PuntoBorde punto})>[];
+    if (rawPuntos is List) {
+      for (var index = 0; index < rawPuntos.length; index++) {
+        final rawPoint = rawPuntos[index];
+        if (rawPoint is! Map) continue;
+        final point = rawPoint.map(
+          (key, value) => MapEntry(key.toString(), value),
+        );
+        final latitude = _asDouble(point['latitud'] ?? point['latitude']);
+        final longitude = _asDouble(point['longitud'] ?? point['longitude']);
+        if (latitude == null || longitude == null) continue;
+        orderedPoints.add((
+          orden: _asInt(point['orden']) ?? index + 1,
+          punto: PuntoBorde(latitud: latitude, longitud: longitude),
+        ));
+      }
+    }
+    orderedPoints.sort((first, second) => first.orden.compareTo(second.orden));
+    final points = orderedPoints.map((entry) => entry.punto).toList();
+    final centerLatitude = points.isEmpty
+        ? _asDouble(data['latitud'] ?? data['latitude']) ?? 0
+        : points.fold<double>(0, (sum, point) => sum + point.latitud) /
+              points.length;
+    final centerLongitude = points.isEmpty
+        ? _asDouble(data['longitud'] ?? data['longitude']) ?? 0
+        : points.fold<double>(0, (sum, point) => sum + point.longitud) /
+              points.length;
+    final createdAtText = read(data, const [
+      'createdAt',
+      'created_at',
+      'fechaCreacion',
+      'fecha_creacion',
+    ]);
+
+    return Terreno(
+      parcelaPublicId: publicId,
+      // La consulta pertenece a la sesión actual. No confiamos en un UUID
+      // distinto dentro de un elemento para evitar mezclar cuentas localmente.
+      trabajadorPublicId: fallbackWorkerPublicId.trim().toLowerCase(),
+      nombre: read(data, const ['nombre', 'name']),
+      descripcion: read(data, const ['descripcion', 'description']),
+      propietario: read(finca, const ['propietario', 'owner']),
+      fincaNombre: read(finca, const ['nombre', 'name']),
+      fincaDescripcion: read(finca, const ['descripcion', 'description']),
+      latitud: centerLatitude,
+      longitud: centerLongitude,
+      creadoEn:
+          DateTime.tryParse(createdAtText.replaceFirst(' ', 'T')) ??
+          DateTime.now(),
+      limite: List.unmodifiable(points),
+    );
   }
 
-  String? _messageFrom(Map<String, Object?> data, String rawBody) {
-    for (final key in const [
-      'mensaje',
-      'message',
-      'error',
-      'detalle',
-      'detail',
-    ]) {
-      final value = data[key];
-      if (value is String && value.trim().isNotEmpty) return value.trim();
-    }
-    if (data.isEmpty && rawBody.isNotEmpty && !_looksLikeHtml(rawBody)) {
-      return rawBody.length <= 180 ? rawBody : null;
-    }
-    return null;
+  double? _asDouble(Object? value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString() ?? '');
   }
 
-  bool _looksLikeHtml(String value) {
-    final normalized = value.toLowerCase();
-    return normalized.startsWith('<!doctype html') ||
-        normalized.startsWith('<html');
+  int? _asInt(Object? value) {
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '');
   }
 
   @override

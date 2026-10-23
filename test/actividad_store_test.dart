@@ -10,14 +10,21 @@ void main() {
 
     await store.cargar();
     await store.crear(
-      tipo: 'Inspección',
+      parcelaPublicId: 'parcela-1',
+      responsablePublicId: 'trabajador-1',
+      tipo: 'INSPECCION',
+      titulo: 'Revisión de hojas',
       descripcion: 'Revisar hojas nuevas.',
+      prioridad: PrioridadActividad.alta,
       estado: EstadoActividad.pendiente,
       fecha: DateTime(2026, 9, 2),
       evidenciaRuta: '/evidencias/actividad.jpg',
     );
     expect(store.actividades, hasLength(1));
     expect(store.actividades.single.terrenoId, 7);
+    expect(store.actividades.single.parcelaPublicId, 'parcela-1');
+    expect(store.actividades.single.titulo, 'Revisión de hojas');
+    expect(store.actividades.single.prioridad, PrioridadActividad.alta);
     expect(store.actividades.single.estado, EstadoActividad.pendiente);
 
     await store.actualizarEstado(

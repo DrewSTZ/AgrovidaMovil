@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/terreno.dart';
+import 'propietario_selector_field.dart';
 
 Future<Terreno?> showTerrenoFormDialog(
   BuildContext context, {
@@ -8,6 +9,7 @@ Future<Terreno?> showTerrenoFormDialog(
   double? latitud,
   double? longitud,
   List<PuntoBorde> limite = const [],
+  List<String> propietariosExistentes = const [],
 }) {
   return showDialog<Terreno>(
     context: context,
@@ -16,6 +18,7 @@ Future<Terreno?> showTerrenoFormDialog(
       latitud: latitud,
       longitud: longitud,
       limite: limite,
+      propietariosExistentes: propietariosExistentes,
     ),
   );
 }
@@ -26,12 +29,14 @@ class _TerrenoFormDialog extends StatefulWidget {
     this.latitud,
     this.longitud,
     this.limite = const [],
+    this.propietariosExistentes = const [],
   });
 
   final Terreno? terreno;
   final double? latitud;
   final double? longitud;
   final List<PuntoBorde> limite;
+  final List<String> propietariosExistentes;
 
   @override
   State<_TerrenoFormDialog> createState() => _TerrenoFormDialogState();
@@ -112,13 +117,9 @@ class _TerrenoFormDialogState extends State<_TerrenoFormDialog> {
                   validator: _requiredValidator,
                 ),
                 const SizedBox(height: 12),
-                TextFormField(
+                PropietarioSelectorField(
                   controller: _propietarioController,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Propietario o responsable',
-                    prefixIcon: Icon(Icons.person_outline),
-                  ),
+                  propietarios: widget.propietariosExistentes,
                   validator: _requiredValidator,
                 ),
                 const SizedBox(height: 12),
@@ -194,7 +195,7 @@ class _TerrenoFormDialogState extends State<_TerrenoFormDialog> {
                 if (!editing && widget.latitud == null) ...[
                   const SizedBox(height: 10),
                   Text(
-                    'También puedes tocar una ubicación en el mapa para completar las coordenadas.',
+                    'Delimita el área del terreno en el mapa para completar las coordenadas.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -255,8 +256,12 @@ class _TerrenoFormDialogState extends State<_TerrenoFormDialog> {
       Terreno(
         id: original?.id,
         parcelaPublicId: original?.parcelaPublicId ?? '',
+        trabajadorPublicId: original?.trabajadorPublicId ?? '',
         nombre: _nombreController.text.trim(),
-        propietario: _propietarioController.text.trim(),
+        propietario: _propietarioController.text.trim().replaceAll(
+          RegExp(r'\s+'),
+          ' ',
+        ),
         fincaNombre: _fincaNombreController.text.trim(),
         fincaDescripcion: _fincaDescripcionController.text.trim(),
         descripcion: _descripcionController.text.trim(),

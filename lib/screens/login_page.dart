@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../data/auth_repository.dart';
+import 'password_recovery_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({
@@ -10,7 +11,8 @@ class LoginPage extends StatefulWidget {
     required this.authRepository,
   });
 
-  final Future<void> Function(AuthenticatedUser) onContinue;
+  final Future<void> Function(AuthenticatedUser, bool rememberSession)
+  onContinue;
   final AuthRepository authRepository;
 
   @override
@@ -19,17 +21,15 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage>
     with SingleTickerProviderStateMixin {
-  static const _green = Color(0xFF123D2A);
-  static const _greenDark = Color(0xFF071F16);
-  static const _greenLight = Color(0xFF2A7650);
+  static const _green = Color(0xFF14452F);
   static const _systemUiStyle = SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarBrightness: Brightness.dark,
     statusBarIconBrightness: Brightness.light,
     systemStatusBarContrastEnforced: false,
-    systemNavigationBarColor: _greenDark,
+    systemNavigationBarColor: Color(0xFFF6F7F5),
     systemNavigationBarDividerColor: Colors.transparent,
-    systemNavigationBarIconBrightness: Brightness.light,
+    systemNavigationBarIconBrightness: Brightness.dark,
     systemNavigationBarContrastEnforced: false,
   );
 
@@ -38,6 +38,7 @@ class _LoginPageState extends State<LoginPage>
   final _usuarioController = TextEditingController();
   final _contrasenaController = TextEditingController();
   bool _hidePassword = true;
+  bool _rememberSession = true;
   bool _isEntering = false;
   String? _loginError;
 
@@ -71,54 +72,74 @@ class _LoginPageState extends State<LoginPage>
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: _systemUiStyle,
       child: Scaffold(
-        backgroundColor: _greenDark,
-        body: Stack(
-          children: [
-            const Positioned.fill(child: _LoginBackground()),
-            SafeArea(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final compact = constraints.maxHeight < 820;
-                  return SingleChildScrollView(
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: EdgeInsets.fromLTRB(
-                      22,
-                      compact ? 18 : 28,
-                      22,
-                      compact ? 18 : 26,
-                    ),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: 460,
-                          minHeight: constraints.maxHeight > (compact ? 36 : 54)
-                              ? constraints.maxHeight - (compact ? 36 : 54)
-                              : 0,
+        backgroundColor: const Color(0xFFF6F7F5),
+        body: SafeArea(
+          top: false,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxHeight < 760;
+              return SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        padding: EdgeInsets.fromLTRB(
+                          24,
+                          MediaQuery.paddingOf(context).top +
+                              (compact ? 30 : 52),
+                          24,
+                          compact ? 34 : 44,
                         ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            _EntranceTransition(
-                              animation: _interval(0, 0.5),
-                              offset: 18,
-                              child: _buildBrand(compact),
-                            ),
-                            SizedBox(height: compact ? 20 : 30),
-                            _EntranceTransition(
-                              animation: _interval(0.18, 0.82),
-                              offset: 28,
-                              child: _buildLoginCard(context, compact),
-                            ),
-                          ],
+                        decoration: const BoxDecoration(
+                          color: _green,
+                          borderRadius: BorderRadius.vertical(
+                            bottom: Radius.circular(28),
+                          ),
+                        ),
+                        child: _EntranceTransition(
+                          animation: _interval(0, 0.5),
+                          offset: 18,
+                          child: _buildBrand(compact),
                         ),
                       ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
+                      Transform.translate(
+                        offset: const Offset(0, -22),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 460),
+                              child: _EntranceTransition(
+                                animation: _interval(0.18, 0.82),
+                                offset: 28,
+                                child: _buildLoginCard(context, compact),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                        child: Text(
+                          'Acceso seguro · AgroVida',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -133,13 +154,15 @@ class _LoginPageState extends State<LoginPage>
 
   Widget _buildBrand(bool compact) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          width: compact ? 68 : 78,
-          height: compact ? 68 : 78,
+          width: compact ? 54 : 60,
+          height: compact ? 54 : 60,
+          padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.14),
-            shape: BoxShape.circle,
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(30),
             border: Border.all(
               color: Colors.white.withValues(alpha: 0.3),
               width: 1.5,
@@ -152,10 +175,10 @@ class _LoginPageState extends State<LoginPage>
               ),
             ],
           ),
-          child: Icon(
-            Icons.eco_rounded,
-            color: Colors.white,
-            size: compact ? 38 : 44,
+          child: Image.asset(
+            'assets/branding/agrovida_logo.png',
+            fit: BoxFit.contain,
+            semanticLabel: 'Logo de AgroVida',
           ),
         ),
         const SizedBox(height: 14),
@@ -163,15 +186,15 @@ class _LoginPageState extends State<LoginPage>
           'AgroVida',
           style: TextStyle(
             color: Colors.white,
-            fontSize: compact ? 31 : 36,
+            fontSize: compact ? 28 : 32,
             fontWeight: FontWeight.w800,
             letterSpacing: -0.8,
           ),
         ),
         const SizedBox(height: 4),
         Text(
-          'Cultiva información. Mejora tus decisiones.',
-          textAlign: TextAlign.center,
+          'Agricultura de precisión',
+          textAlign: TextAlign.left,
           style: TextStyle(
             color: Colors.white.withValues(alpha: 0.78),
             fontSize: 14,
@@ -183,10 +206,12 @@ class _LoginPageState extends State<LoginPage>
 
   Widget _buildLoginCard(BuildContext context, bool compact) {
     return Material(
-      color: const Color(0xFFF8FBF8),
-      elevation: 12,
-      shadowColor: Colors.black38,
-      borderRadius: BorderRadius.circular(28),
+      color: Colors.white,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+      ),
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
@@ -202,20 +227,12 @@ class _LoginPageState extends State<LoginPage>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Text(
-                  'Bienvenido',
+                  'Iniciar sesión',
                   style: TextStyle(
                     color: Color(0xFF102219),
-                    fontSize: 27,
+                    fontSize: 24,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.4,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  'Ingrese sus datos',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    height: 1.35,
                   ),
                 ),
                 SizedBox(height: compact ? 20 : 26),
@@ -228,9 +245,9 @@ class _LoginPageState extends State<LoginPage>
                   autocorrect: false,
                   validator: _validateUsuario,
                   decoration: _inputDecoration(
-                    label: 'Correo electrónico',
-                    hint: 'nombre@empresa.com',
-                    icon: Icons.alternate_email_rounded,
+                    label: 'Usuario o correo',
+                    hint: 'nombre@finca.com',
+                    icon: Icons.person_outline_rounded,
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -318,13 +335,28 @@ class _LoginPageState extends State<LoginPage>
                           ),
                         ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 12),
+                CheckboxListTile(
+                  value: _rememberSession,
+                  onChanged: _isEntering
+                      ? null
+                      : (value) =>
+                            setState(() => _rememberSession = value ?? true),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: const Text(
+                    'Mantener sesión iniciada',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 FilledButton(
                   onPressed: _isEntering ? null : _login,
                   style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(54),
+                    minimumSize: const Size.fromHeight(52),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(15),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
                   child: AnimatedSwitcher(
@@ -353,12 +385,23 @@ class _LoginPageState extends State<LoginPage>
                         : const Row(
                             key: ValueKey('ready'),
                             mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text('Iniciar sesión'),
-                              SizedBox(width: 9),
-                              Icon(Icons.arrow_forward_rounded, size: 20),
-                            ],
+                            children: [Text('Iniciar sesión')],
                           ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: _isEntering ? null : _openPasswordRecovery,
+                  child: const Text('¿Olvidó su contraseña?'),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  '¿Necesita acceso? Solicítelo a su administrador.\nAgroVida v1.0',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 12,
+                    height: 1.35,
                   ),
                 ),
               ],
@@ -419,7 +462,7 @@ class _LoginPageState extends State<LoginPage>
       );
       _contrasenaController.clear();
       TextInput.finishAutofillContext();
-      await widget.onContinue(authenticatedUser);
+      await widget.onContinue(authenticatedUser, _rememberSession);
       return;
     }
 
@@ -428,69 +471,12 @@ class _LoginPageState extends State<LoginPage>
       _loginError = result.message ?? 'No se pudo iniciar sesión.';
     });
   }
-}
 
-class _LoginBackground extends StatelessWidget {
-  const _LoginBackground();
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            _LoginPageState._greenDark,
-            _LoginPageState._green,
-            _LoginPageState._greenLight,
-          ],
-        ),
-      ),
-      child: Stack(
-        children: [
-          Positioned(
-            top: -90,
-            right: -65,
-            child: _GlowCircle(size: 250, opacity: 0.08),
-          ),
-          Positioned(
-            bottom: -120,
-            left: -85,
-            child: _GlowCircle(size: 310, opacity: 0.07),
-          ),
-          Positioned(
-            top: 110,
-            left: -26,
-            child: Transform.rotate(
-              angle: -0.45,
-              child: Icon(
-                Icons.eco_outlined,
-                size: 118,
-                color: Colors.white.withValues(alpha: 0.035),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _GlowCircle extends StatelessWidget {
-  const _GlowCircle({required this.size, required this.opacity});
-
-  final double size;
-  final double opacity;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: Colors.white.withValues(alpha: opacity),
+  void _openPasswordRecovery() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (context) =>
+            PasswordRecoveryPage(initialEmail: _usuarioController.text.trim()),
       ),
     );
   }

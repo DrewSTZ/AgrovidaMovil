@@ -20,6 +20,7 @@ class Terreno {
   const Terreno({
     this.id,
     this.parcelaPublicId = '',
+    this.trabajadorPublicId = '',
     required this.nombre,
     required this.propietario,
     this.fincaNombre = '',
@@ -33,6 +34,7 @@ class Terreno {
 
   final int? id;
   final String parcelaPublicId;
+  final String trabajadorPublicId;
   final String nombre;
   final String propietario;
   final String fincaNombre;
@@ -48,6 +50,7 @@ class Terreno {
   Terreno copyWith({
     int? id,
     String? parcelaPublicId,
+    String? trabajadorPublicId,
     String? nombre,
     String? propietario,
     String? fincaNombre,
@@ -61,6 +64,7 @@ class Terreno {
     return Terreno(
       id: id ?? this.id,
       parcelaPublicId: parcelaPublicId ?? this.parcelaPublicId,
+      trabajadorPublicId: trabajadorPublicId ?? this.trabajadorPublicId,
       nombre: nombre ?? this.nombre,
       propietario: propietario ?? this.propietario,
       fincaNombre: fincaNombre ?? this.fincaNombre,
@@ -77,6 +81,7 @@ class Terreno {
     return {
       'id': id,
       'parcela_public_id': parcelaPublicId,
+      'trabajador_public_id': trabajadorPublicId,
       'nombre': nombre,
       'propietario': propietario,
       'finca_nombre': fincaNombre,
@@ -93,6 +98,7 @@ class Terreno {
     return Terreno(
       id: map['id'] as int?,
       parcelaPublicId: map['parcela_public_id'] as String? ?? '',
+      trabajadorPublicId: map['trabajador_public_id'] as String? ?? '',
       nombre: map['nombre'] as String,
       propietario: map['propietario'] as String,
       fincaNombre: map['finca_nombre'] as String? ?? '',

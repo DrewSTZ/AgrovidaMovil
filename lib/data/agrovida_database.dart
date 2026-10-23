@@ -15,7 +15,7 @@ class AgrovidaDatabase {
     final databasePath = join(await getDatabasesPath(), 'agrovida.db');
     final database = await openDatabase(
       databasePath,
-      version: 6,
+      version: 9,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -52,6 +52,31 @@ class AgrovidaDatabase {
             "ALTER TABLE terrenos ADD COLUMN parcela_public_id TEXT NOT NULL DEFAULT ''",
           );
         }
+        if (oldVersion < 7) {
+          await db.execute(
+            "ALTER TABLE terrenos ADD COLUMN trabajador_public_id TEXT NOT NULL DEFAULT ''",
+          );
+        }
+        if (oldVersion >= 4 && oldVersion < 8) {
+          await db.execute(
+            "ALTER TABLE actividades ADD COLUMN actividad_public_id TEXT NOT NULL DEFAULT ''",
+          );
+          await db.execute(
+            "ALTER TABLE actividades ADD COLUMN parcela_public_id TEXT NOT NULL DEFAULT ''",
+          );
+          await db.execute(
+            "ALTER TABLE actividades ADD COLUMN responsable_public_id TEXT NOT NULL DEFAULT ''",
+          );
+          await db.execute(
+            "ALTER TABLE actividades ADD COLUMN titulo TEXT NOT NULL DEFAULT ''",
+          );
+          await db.execute(
+            "ALTER TABLE actividades ADD COLUMN prioridad TEXT NOT NULL DEFAULT 'MEDIA'",
+          );
+        }
+        if (oldVersion < 9) {
+          await _createTerrenoWorkerIndexes(db);
+        }
       },
     );
     _database = database;
@@ -63,6 +88,7 @@ class AgrovidaDatabase {
       CREATE TABLE terrenos(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         parcela_public_id TEXT NOT NULL DEFAULT '',
+        trabajador_public_id TEXT NOT NULL DEFAULT '',
         nombre TEXT NOT NULL,
         propietario TEXT NOT NULL,
         finca_nombre TEXT NOT NULL DEFAULT '',
@@ -73,6 +99,18 @@ class AgrovidaDatabase {
         creado_en TEXT NOT NULL,
         limite_json TEXT NOT NULL DEFAULT '[]'
       )
+    ''');
+    await _createTerrenoWorkerIndexes(db);
+  }
+
+  Future<void> _createTerrenoWorkerIndexes(Database db) async {
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_terrenos_trabajador
+      ON terrenos(trabajador_public_id)
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_terrenos_trabajador_parcela
+      ON terrenos(trabajador_public_id, parcela_public_id)
     ''');
   }
 
@@ -96,9 +134,14 @@ class AgrovidaDatabase {
     await db.execute('''
       CREATE TABLE actividades(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        actividad_public_id TEXT NOT NULL DEFAULT '',
         terreno_id INTEGER NOT NULL,
+        parcela_public_id TEXT NOT NULL DEFAULT '',
+        responsable_public_id TEXT NOT NULL DEFAULT '',
         tipo TEXT NOT NULL,
+        titulo TEXT NOT NULL DEFAULT '',
         descripcion TEXT NOT NULL,
+        prioridad TEXT NOT NULL DEFAULT 'MEDIA',
         estado TEXT NOT NULL,
         fecha TEXT NOT NULL,
         evidencia_ruta TEXT,

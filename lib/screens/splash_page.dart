@@ -98,7 +98,7 @@ class _SplashPageState extends State<SplashPage>
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF164F39), Color(0xFF09291D)],
+            colors: [Color(0xFF14452F), Color(0xFF0E3322)],
           ),
         ),
         child: SafeArea(
@@ -190,24 +190,49 @@ class _SplashPageState extends State<SplashPage>
                         ),
                       ),
                     ),
-                    const SizedBox(height: 22),
+                    const SizedBox(height: 7),
                     FadeTransition(
                       opacity: _textOpacity,
-                      child: SizedBox(
-                        width: 92,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(20),
-                          child: LinearProgressIndicator(
-                            value: _controller.value,
-                            minHeight: 3,
-                            backgroundColor: Colors.white.withValues(
-                              alpha: 0.18,
-                            ),
-                            valueColor: const AlwaysStoppedAnimation(
-                              Color(0xFFB9DFC6),
+                      child: const Text(
+                        'Agricultura de precisión',
+                        style: TextStyle(
+                          color: Color(0xFFDCE8DF),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 26),
+                    FadeTransition(
+                      opacity: _textOpacity,
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            width: 112,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(20),
+                              child: LinearProgressIndicator(
+                                value: _controller.value,
+                                minHeight: 3,
+                                backgroundColor: Colors.white.withValues(
+                                  alpha: 0.18,
+                                ),
+                                valueColor: const AlwaysStoppedAnimation(
+                                  Color(0xFFDCE8DF),
+                                ),
+                              ),
                             ),
                           ),
-                        ),
+                          const SizedBox(height: 11),
+                          const Text(
+                            'Preparando tus terrenos…',
+                            style: TextStyle(
+                              color: Color(0xFFDCE8DF),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],

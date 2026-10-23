@@ -1,28 +1,46 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
+import '../data/actividad_repository.dart';
+import '../data/auth_repository.dart';
 import '../models/terreno.dart';
 import '../state/terreno_creation.dart';
 import '../state/terreno_store.dart';
+import '../widgets/app_section_header.dart';
+import '../widgets/parcel_shape_thumbnail.dart';
 import '../widgets/terreno_form_dialog.dart';
 import 'terreno_detalle_page.dart';
 
-enum _TerrenoSort { recientes, nombre, propietario }
+part 'terrenos/terrenos_message_state.dart';
+part 'terrenos/terrain_list_card.dart';
+part 'terrenos/terrain_owner_header.dart';
+
+enum _TerrenoScope { todos, mios }
 
 class TerrenosPage extends StatefulWidget {
   const TerrenosPage({
     super.key,
     required this.terrenoStore,
+    required this.authenticatedUser,
     required this.onShowOnMap,
+    this.onStartDelimitation,
+    this.onOpenAccount,
     this.onCreateTerreno,
     this.onUpdateTerreno,
     this.onDeleteTerreno,
+    this.actividadApiRepository,
   });
 
   final TerrenoStore terrenoStore;
+  final AuthenticatedUser authenticatedUser;
   final ValueChanged<Terreno> onShowOnMap;
+  final VoidCallback? onStartDelimitation;
+  final VoidCallback? onOpenAccount;
   final TerrenoCreator? onCreateTerreno;
   final TerrenoUpdater? onUpdateTerreno;
   final TerrenoDeleter? onDeleteTerreno;
+  final ActividadApiRepository? actividadApiRepository;
 
   @override
   State<TerrenosPage> createState() => _TerrenosPageState();
@@ -30,207 +48,245 @@ class TerrenosPage extends StatefulWidget {
 
 class _TerrenosPageState extends State<TerrenosPage> {
   String _query = '';
-  _TerrenoSort _sort = _TerrenoSort.recientes;
+  _TerrenoScope _scope = _TerrenoScope.mios;
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
       bottom: false,
-      child: AnimatedBuilder(
-        animation: widget.terrenoStore,
-        builder: (context, _) {
-          final store = widget.terrenoStore;
-          final terrenos = _filteredTerrenos(store.terrenos);
-
-          return RefreshIndicator(
-            onRefresh: store.cargar,
-            child: CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
-                  sliver: SliverToBoxAdapter(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Mis terrenos',
-                                    style: TextStyle(
-                                      fontSize: 26,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  SizedBox(height: 3),
-                                  Text('Parcelas registradas en AgroVida'),
-                                ],
+      child: Column(
+        children: [
+          AppSectionHeader(
+            title: 'Terrenos',
+            user: widget.authenticatedUser,
+            onOpenAccount: widget.onOpenAccount ?? () {},
+          ),
+          Expanded(
+            child: AnimatedBuilder(
+              animation: widget.terrenoStore,
+              builder: (context, _) {
+                final store = widget.terrenoStore;
+                final allTerrains = store.terrenos;
+                final visibleTerrains = _filteredTerrenos(allTerrains);
+                final ownerCounts = <String, int>{};
+                for (final terrain in visibleTerrains) {
+                  final ownerKey = _normalize(terrain.propietario);
+                  ownerCounts.update(
+                    ownerKey,
+                    (count) => count + 1,
+                    ifAbsent: () => 1,
+                  );
+                }
+                return RefreshIndicator(
+                  onRefresh: store.cargar,
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+                        sliver: SliverToBoxAdapter(
+                          child: Column(
+                            children: [
+                              TextField(
+                                onChanged: (value) =>
+                                    setState(() => _query = value),
+                                decoration: const InputDecoration(
+                                  hintText: 'Buscar terreno',
+                                  prefixIcon: Icon(Icons.search_rounded),
+                                ),
                               ),
-                            ),
-                            FilledButton.icon(
-                              onPressed: _createTerreno,
-                              icon: const Icon(Icons.add),
-                              label: const Text('Agregar'),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 18),
-                        TextField(
-                          onChanged: (value) => setState(() => _query = value),
-                          decoration: const InputDecoration(
-                            hintText: 'Buscar por terreno o propietario',
-                            prefixIcon: Icon(Icons.search),
+                              const SizedBox(height: 12),
+                              _TerrainScopeTabs(
+                                scope: _scope,
+                                onChanged: (scope) =>
+                                    setState(() => _scope = scope),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        SegmentedButton<_TerrenoSort>(
-                          segments: const [
-                            ButtonSegment(
-                              value: _TerrenoSort.recientes,
-                              label: Text('Recientes'),
-                            ),
-                            ButtonSegment(
-                              value: _TerrenoSort.nombre,
-                              label: Text('Nombre'),
-                            ),
-                            ButtonSegment(
-                              value: _TerrenoSort.propietario,
-                              label: Text('Propietario'),
-                            ),
-                          ],
-                          selected: {_sort},
-                          showSelectedIcon: false,
-                          onSelectionChanged: (selected) {
-                            setState(() => _sort = selected.first);
-                          },
+                      ),
+                      if (store.cargando && store.terrenos.isEmpty)
+                        const SliverFillRemaining(
+                          child: Center(child: CircularProgressIndicator()),
+                        )
+                      else if (store.error != null)
+                        SliverFillRemaining(
+                          child: _MessageState(
+                            icon: Icons.cloud_off_outlined,
+                            title: store.error!,
+                            actionLabel: 'Reintentar',
+                            onAction: store.cargar,
+                          ),
+                        )
+                      else if (visibleTerrains.isEmpty)
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: _MessageState(
+                            icon: _query.isNotEmpty
+                                ? Icons.search_off_rounded
+                                : Icons.grid_view_outlined,
+                            title: _emptyTitle,
+                            description: _emptyDescription,
+                          ),
+                        )
+                      else
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                          sliver: SliverList.separated(
+                            itemCount: visibleTerrains.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (context, index) {
+                              final terreno = visibleTerrains[index];
+                              final ownerKey = _normalize(terreno.propietario);
+                              final startsGroup =
+                                  index == 0 ||
+                                  ownerKey !=
+                                      _normalize(
+                                        visibleTerrains[index - 1].propietario,
+                                      );
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (startsGroup)
+                                    _TerrainOwnerHeader(
+                                      owner: terreno.propietario,
+                                      count: ownerCounts[ownerKey]!,
+                                      first: index == 0,
+                                    ),
+                                  _TerrainListCard(
+                                    terrain: terreno,
+                                    canManage: _isMine(terreno),
+                                    onOpen: () => _openTerreno(terreno),
+                                    onShowOnMap: () =>
+                                        widget.onShowOnMap(terreno),
+                                    onEdit: () => _editTerreno(terreno),
+                                    onDelete: () => _deleteTerreno(terreno),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
                         ),
-                      ],
-                    ),
+                    ],
                   ),
-                ),
-                if (store.cargando && store.terrenos.isEmpty)
-                  const SliverFillRemaining(
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else if (store.error != null)
-                  SliverFillRemaining(
-                    child: _MessageState(
-                      icon: Icons.cloud_off_outlined,
-                      title: store.error!,
-                      actionLabel: 'Reintentar',
-                      onAction: store.cargar,
-                    ),
-                  )
-                else if (terrenos.isEmpty)
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: _MessageState(
-                      icon: _query.isEmpty
-                          ? Icons.grid_view_outlined
-                          : Icons.search_off,
-                      title: _query.isEmpty
-                          ? 'Todavía no hay terrenos'
-                          : 'No encontramos coincidencias',
-                      description: _query.isEmpty
-                          ? 'Agrega el primero desde aquí o tocando una ubicación en el mapa.'
-                          : 'Prueba con otro nombre o propietario.',
-                      actionLabel: _query.isEmpty ? 'Agregar terreno' : null,
-                      onAction: _query.isEmpty ? _createTerreno : null,
-                    ),
-                  )
-                else
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
-                    sliver: SliverList.separated(
-                      itemCount: terrenos.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
-                      itemBuilder: (context, index) {
-                        final terreno = terrenos[index];
-                        return _TerrenoCard(
-                          terreno: terreno,
-                          onOpen: () => _openTerreno(terreno),
-                          onShowOnMap: () => widget.onShowOnMap(terreno),
-                          onEdit: () => _editTerreno(terreno),
-                          onDelete: () => _deleteTerreno(terreno),
-                        );
-                      },
-                    ),
-                  ),
-              ],
+                );
+              },
             ),
-          );
-        },
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                key: const ValueKey('start-terrain-delimitation'),
+                onPressed: widget.onStartDelimitation,
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Nuevo terreno'),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
+  String get _emptyTitle {
+    if (_query.isNotEmpty) return 'No encontramos coincidencias';
+    if (_scope == _TerrenoScope.mios) return 'Aún no has registrado terrenos';
+    return 'Todavía no hay terrenos';
+  }
+
+  String get _emptyDescription {
+    if (_query.isNotEmpty) {
+      return 'Prueba con otro nombre de terreno o propietario.';
+    }
+    if (_scope == _TerrenoScope.mios) {
+      return 'Los terrenos que registres con esta cuenta aparecerán aquí.';
+    }
+    return 'Delimita el primer terreno directamente sobre el mapa.';
+  }
+
   List<Terreno> _filteredTerrenos(List<Terreno> source) {
-    final query = _query.trim().toLowerCase();
-    final result = source.where((terreno) {
+    final query = _normalize(_query);
+    final result = source.where((terrain) {
+      if (_scope == _TerrenoScope.mios && !_isMine(terrain)) return false;
       return query.isEmpty ||
-          terreno.nombre.toLowerCase().contains(query) ||
-          terreno.propietario.toLowerCase().contains(query);
+          _normalize(terrain.nombre).contains(query) ||
+          _normalize(terrain.propietario).contains(query);
     }).toList();
 
-    switch (_sort) {
-      case _TerrenoSort.nombre:
-        result.sort(
-          (a, b) => a.nombre.toLowerCase().compareTo(b.nombre.toLowerCase()),
-        );
-      case _TerrenoSort.propietario:
-        result.sort(
-          (a, b) => a.propietario.toLowerCase().compareTo(
-            b.propietario.toLowerCase(),
-          ),
-        );
-      case _TerrenoSort.recientes:
-        result.sort((a, b) => b.creadoEn.compareTo(a.creadoEn));
-    }
+    result.sort((a, b) {
+      final ownerComparison = _normalize(
+        a.propietario,
+      ).compareTo(_normalize(b.propietario));
+      if (ownerComparison != 0) return ownerComparison;
+      return b.creadoEn.compareTo(a.creadoEn);
+    });
     return result;
   }
 
-  Future<void> _createTerreno() async {
-    final terreno = await showTerrenoFormDialog(context);
-    if (terreno == null || !mounted) return;
-    try {
-      final creator = widget.onCreateTerreno;
-      final result = creator == null
-          ? await _crearSoloEnTelefono(terreno)
-          : await creator(terreno);
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(result.message)));
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No se pudo registrar la parcela.')),
-      );
+  bool _isMine(Terreno terrain) {
+    final terrainOwnerKey = _normalize(terrain.trabajadorPublicId);
+    final sessionOwnerKey = _sessionOwnerKey;
+
+    if (terrainOwnerKey.isNotEmpty && sessionOwnerKey.isNotEmpty) {
+      return terrainOwnerKey == sessionOwnerKey;
     }
+    if (terrainOwnerKey.isNotEmpty) return false;
+
+    // Compatibilidad temporal para terrenos creados antes de guardar el ID.
+    final owner = _normalize(terrain.propietario);
+    return _legacyOwnerAliases.contains(owner);
   }
 
-  Future<TerrenoCreationResult> _crearSoloEnTelefono(Terreno terreno) async {
-    await widget.terrenoStore.crear(terreno);
-    return const TerrenoCreationResult(
-      isSuccess: true,
-      message: 'Terreno guardado en el teléfono.',
-    );
+  String get _sessionOwnerKey {
+    final user = widget.authenticatedUser;
+    for (final value in [
+      user.workerPublicId,
+      user.publicId,
+      user.accountIdentifier,
+    ]) {
+      final normalized = _normalize(value);
+      if (normalized.isNotEmpty) return normalized;
+    }
+    return '';
+  }
+
+  Set<String> get _legacyOwnerAliases {
+    final user = widget.authenticatedUser;
+    final emailName = user.email.contains('@')
+        ? user.email.split('@').first
+        : '';
+    return {
+      user.displayName,
+      user.names,
+      user.username,
+      emailName,
+    }.map(_normalize).where((value) => value.isNotEmpty).toSet();
   }
 
   Future<void> _openTerreno(Terreno terreno) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (context) => TerrenoDetallePage(terreno: terreno),
+        builder: (context) => TerrenoDetallePage(
+          terreno: terreno,
+          authenticatedUser: widget.authenticatedUser,
+          actividadApiRepository: widget.actividadApiRepository,
+        ),
       ),
     );
   }
 
   Future<void> _editTerreno(Terreno terreno) async {
-    final updated = await showTerrenoFormDialog(context, terreno: terreno);
+    if (!_isMine(terreno)) return;
+    final updated = await showTerrenoFormDialog(
+      context,
+      terreno: terreno,
+      propietariosExistentes: widget.terrenoStore.terrenos
+          .map((item) => item.propietario)
+          .toList(),
+    );
     if (updated == null || !mounted) return;
     try {
       final updater = widget.onUpdateTerreno;
@@ -250,7 +306,10 @@ class _TerrenosPageState extends State<TerrenosPage> {
   }
 
   Future<TerrenoUpdateResult> _actualizarSoloEnTelefono(Terreno terreno) async {
-    await widget.terrenoStore.actualizar(terreno);
+    final withOwner = terreno.trabajadorPublicId.isEmpty
+        ? terreno.copyWith(trabajadorPublicId: _sessionOwnerKey)
+        : terreno;
+    await widget.terrenoStore.actualizar(withOwner);
     return const TerrenoUpdateResult(
       isSuccess: true,
       message: 'Terreno actualizado.',
@@ -258,6 +317,7 @@ class _TerrenosPageState extends State<TerrenosPage> {
   }
 
   Future<void> _deleteTerreno(Terreno terreno) async {
+    if (!_isMine(terreno)) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -305,109 +365,71 @@ class _TerrenosPageState extends State<TerrenosPage> {
   }
 }
 
-class _TerrenoCard extends StatelessWidget {
-  const _TerrenoCard({
-    required this.terreno,
-    required this.onOpen,
-    required this.onShowOnMap,
-    required this.onEdit,
-    required this.onDelete,
-  });
+class _TerrainScopeTabs extends StatelessWidget {
+  const _TerrainScopeTabs({required this.scope, required this.onChanged});
 
-  final Terreno terreno;
-  final VoidCallback onOpen;
-  final VoidCallback onShowOnMap;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
+  final _TerrenoScope scope;
+  final ValueChanged<_TerrenoScope> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: ListTile(
-        onTap: onOpen,
-        contentPadding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-        leading: CircleAvatar(
-          backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-          child: Icon(
-            Icons.grid_view_outlined,
-            color: Theme.of(context).colorScheme.onPrimaryContainer,
-          ),
-        ),
-        title: Text(
-          terreno.nombre,
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 5),
-          child: Text(
-            '${terreno.propietario}\n'
-            '${terreno.latitud.toStringAsFixed(5)}, ${terreno.longitud.toStringAsFixed(5)}',
-          ),
-        ),
-        isThreeLine: true,
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton.filledTonal(
-              tooltip: 'Ver en mapa',
-              onPressed: onShowOnMap,
-              icon: const Icon(Icons.location_on_outlined),
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: colors.outlineVariant)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _TerrainScopeButton(
+              label: 'Mis terrenos',
+              selected: scope == _TerrenoScope.mios,
+              onTap: () => onChanged(_TerrenoScope.mios),
             ),
-            PopupMenuButton<String>(
-              onSelected: (value) => value == 'edit' ? onEdit() : onDelete(),
-              itemBuilder: (context) => const [
-                PopupMenuItem(value: 'edit', child: Text('Editar')),
-                PopupMenuItem(value: 'delete', child: Text('Eliminar')),
-              ],
+          ),
+          Expanded(
+            child: _TerrainScopeButton(
+              label: 'Todos',
+              selected: scope == _TerrenoScope.todos,
+              onTap: () => onChanged(_TerrenoScope.todos),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _MessageState extends StatelessWidget {
-  const _MessageState({
-    required this.icon,
-    required this.title,
-    this.description,
-    this.actionLabel,
-    this.onAction,
+class _TerrainScopeButton extends StatelessWidget {
+  const _TerrainScopeButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
   });
 
-  final IconData icon;
-  final String title;
-  final String? description;
-  final String? actionLabel;
-  final VoidCallback? onAction;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 54, color: Theme.of(context).colorScheme.primary),
-            const SizedBox(height: 16),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            if (description != null) ...[
-              const SizedBox(height: 8),
-              Text(description!, textAlign: TextAlign.center),
-            ],
-            if (actionLabel != null && onAction != null) ...[
-              const SizedBox(height: 18),
-              FilledButton(onPressed: onAction, child: Text(actionLabel!)),
-            ],
-          ],
+    final colors = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        height: 48,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          border: selected
+              ? Border(bottom: BorderSide(color: colors.primary, width: 3))
+              : null,
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? colors.primary : colors.onSurfaceVariant,
+            fontWeight: FontWeight.w800,
+          ),
         ),
       ),
     );

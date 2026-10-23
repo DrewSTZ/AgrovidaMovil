@@ -58,6 +58,59 @@ void main() {
     expect(result.issues, isEmpty);
   });
 
+  test('acepta una hoja nítida con textura naturalmente suave', () {
+    const width = 64;
+    const height = 64;
+    final pixels = <double>[];
+    for (var y = 0; y < height; y++) {
+      for (var x = 0; x < width; x++) {
+        final smoothLeafGradient = 70 + (120 * x / (width - 1));
+        final fineLeafTexture = (x + y).isEven ? -1.0 : 1.0;
+        pixels.add(smoothLeafGradient + fineLeafTexture);
+      }
+    }
+
+    final result = analyzer.analyzeLuminance(
+      luminance: pixels,
+      width: width,
+      height: height,
+      originalWidth: 1200,
+      originalHeight: 1600,
+    );
+
+    expect(result.laplacianVariance, greaterThan(35));
+    expect(result.laplacianVariance, lessThan(90));
+    expect(result.isSharp, isTrue);
+    expect(result.isAcceptable, isTrue);
+  });
+
+  test('acepta una imagen del dataset de 224 por 224', () {
+    const width = 64;
+    const height = 64;
+    final pixels = <double>[];
+    for (var y = 0; y < height; y++) {
+      for (var x = 0; x < width; x++) {
+        final leafGradient = 70 + (120 * x / (width - 1));
+        final subtleTexture = (x + y).isEven ? -0.4 : 0.4;
+        pixels.add(leafGradient + subtleTexture);
+      }
+    }
+
+    final result = analyzer.analyzeLuminance(
+      luminance: pixels,
+      width: width,
+      height: height,
+      originalWidth: 224,
+      originalHeight: 224,
+    );
+
+    expect(result.laplacianVariance, greaterThan(7));
+    expect(result.laplacianVariance, lessThan(15));
+    expect(result.hasEnoughResolution, isTrue);
+    expect(result.isSharp, isTrue);
+    expect(result.isAcceptable, isTrue);
+  });
+
   test('rechaza una fotografía con resolución insuficiente', () {
     final pixels = <double>[];
     for (var y = 0; y < 20; y++) {
@@ -70,12 +123,14 @@ void main() {
       luminance: pixels,
       width: 20,
       height: 20,
-      originalWidth: 320,
-      originalHeight: 480,
+      originalWidth: 180,
+      originalHeight: 220,
     );
 
     expect(result.isAcceptable, isFalse);
     expect(result.issues, contains(ImageQualityIssue.tooSmall));
+    expect(result.hasEnoughResolution, isFalse);
+    expect(result.hasUsableFraming, isTrue);
   });
 
   test('rechaza una fotografía con encuadre extremadamente alargado', () {
@@ -96,6 +151,8 @@ void main() {
 
     expect(result.isAcceptable, isFalse);
     expect(result.issues, contains(ImageQualityIssue.extremeAspectRatio));
+    expect(result.hasEnoughResolution, isTrue);
+    expect(result.hasUsableFraming, isFalse);
   });
 
   test('rechaza datos de imagen incompletos', () {

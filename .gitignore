@@ -51,6 +51,19 @@ app.*.map.json
 /ml/runs/
 /ml/models/*.pt
 /ml/models/*.onnx
+/ml/models/*.tflite
 /ml/requirements-lock.txt
 /weights/
 /*.pt
+
+# Paquetes, entregables y archivos temporales generados localmente.
+/tmp/
+/output/
+/outputs/
+/Paquete_diseno_AgroVida/
+/Paquete_diseno_AgroVida.zip
+/AgroVida_Pestalotiopsis_Colab.zip
+
+# Fotografías de prueba y modelo anterior que ya no utiliza Flutter.
+/img/
+/assets/models/agrovida_banano_v1.tflite

@@ -31,9 +31,6 @@ dependencies:
   flutter:
     sdk: flutter
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.8
   sqflite: ^2.4.3
   path: ^1.9.1
   flutter_map: ^8.3.2
@@ -44,9 +41,13 @@ dependencies:
   path_provider: ^2.1.6
   http: ^1.6.0
   flutter_secure_storage: ^10.3.1
+  image: ^4.10.1
+  tflite_flutter: ^0.12.1
 
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
 
   # The "flutter_lints" package below contains a set of recommended lints to
@@ -69,6 +70,8 @@ flutter:
 
   assets:
     - assets/branding/agrovida_logo.png
+    - assets/models/agrovida_banano_v2.tflite
+    - assets/models/agrovida_banana_leaf_gate_v1.tflite
 
   # To add assets to your application, add an assets section, like this:
   # assets:

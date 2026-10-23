@@ -33,17 +33,27 @@ class ActividadStore extends ChangeNotifier {
   }
 
   Future<void> crear({
+    String actividadPublicId = '',
+    required String parcelaPublicId,
+    required String responsablePublicId,
     required String tipo,
+    required String titulo,
     required String descripcion,
+    required PrioridadActividad prioridad,
     required EstadoActividad estado,
     required DateTime fecha,
     String? evidenciaRuta,
   }) async {
     await _repository.crear(
       Actividad(
+        actividadPublicId: actividadPublicId,
         terrenoId: terrenoId,
+        parcelaPublicId: parcelaPublicId,
+        responsablePublicId: responsablePublicId,
         tipo: tipo,
+        titulo: titulo.trim(),
         descripcion: descripcion.trim(),
+        prioridad: prioridad,
         estado: estado,
         fecha: fecha,
         evidenciaRuta: evidenciaRuta,

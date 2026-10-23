@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:agrovida_movil/data/terreno_repository.dart';
 import 'package:agrovida_movil/data/auth_repository.dart';
+import 'package:agrovida_movil/data/parcela_repository.dart';
 import 'package:agrovida_movil/data/session_repository.dart';
 import 'package:agrovida_movil/main.dart';
 import 'package:agrovida_movil/models/terreno.dart';
@@ -24,15 +25,15 @@ void main() {
       AgroVidaApp(
         terrenoStore: store,
         authRepository: _SuccessfulAuthRepository(),
+        parcelaRepository: _MemoryParcelaRepository(),
         sessionRepository: _MemorySessionRepository(),
         bypassLogin: true,
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Bienvenido'), findsNothing);
-    expect(find.text('Resumen de campo'), findsOneWidget);
-    expect(find.text('Cuenta de prueba'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Iniciar sesión'), findsNothing);
+    expect(find.byKey(const ValueKey('app-test-access')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -44,17 +45,18 @@ void main() {
       AgroVidaApp(
         terrenoStore: store,
         authRepository: _SuccessfulAuthRepository(),
+        parcelaRepository: _MemoryParcelaRepository(),
         sessionRepository: _MemorySessionRepository(),
       ),
     );
 
     expect(find.byKey(const ValueKey('splash-logo')), findsOneWidget);
-    expect(find.text('Bienvenido'), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Iniciar sesión'), findsNothing);
 
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('splash-logo')), findsNothing);
-    expect(find.text('Bienvenido'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Iniciar sesión'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -67,28 +69,32 @@ void main() {
       AgroVidaApp(
         terrenoStore: store,
         authRepository: _SuccessfulAuthRepository(),
+        parcelaRepository: _MemoryParcelaRepository(),
         sessionRepository: _MemorySessionRepository(),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Bienvenido'), findsOneWidget);
-    expect(find.text('Correo electrónico'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Iniciar sesión'), findsOneWidget);
+    expect(find.text('Usuario o correo'), findsOneWidget);
     expect(find.text('Contraseña'), findsOneWidget);
 
     await _completeLogin(tester);
     await tester.pumpAndSettle();
 
     expect(find.text('AgroVida'), findsOneWidget);
-    expect(find.text('Resumen de campo'), findsOneWidget);
-    expect(find.text('Gestión de parcelas'), findsOneWidget);
+    expect(find.text('Resumen de tu campo'), findsOneWidget);
+    expect(find.text('Seguimiento'), findsOneWidget);
     expect(find.text('Mapa'), findsOneWidget);
 
     await tester.tap(find.text('Terrenos'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Todavía no hay terrenos'), findsOneWidget);
-    expect(find.text('Agregar terreno'), findsOneWidget);
+    expect(
+      find.text('Los terrenos que registres con esta cuenta aparecerán aquí.'),
+      findsOneWidget,
+    );
+    expect(find.text('Nuevo terreno'), findsOneWidget);
 
     store.dispose();
   });
@@ -109,6 +115,7 @@ void main() {
       AgroVidaApp(
         terrenoStore: store,
         authRepository: _SuccessfulAuthRepository(),
+        parcelaRepository: _MemoryParcelaRepository(),
         sessionRepository: _MemorySessionRepository(),
       ),
     );
@@ -138,6 +145,7 @@ void main() {
       AgroVidaApp(
         terrenoStore: store,
         authRepository: _SuccessfulAuthRepository(),
+        parcelaRepository: _MemoryParcelaRepository(),
         sessionRepository: _MemorySessionRepository(),
       ),
     );
@@ -147,6 +155,31 @@ void main() {
     await tester.tap(find.byTooltip('Mostrar contraseña'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Ocultar contraseña'), findsOneWidget);
+  });
+
+  testWidgets('abre la recuperación de contraseña desde el login', (
+    tester,
+  ) async {
+    final store = TerrenoStore(_MemoryTerrenoRepository());
+    addTearDown(store.dispose);
+
+    await tester.pumpWidget(
+      AgroVidaApp(
+        terrenoStore: store,
+        authRepository: _SuccessfulAuthRepository(),
+        parcelaRepository: _MemoryParcelaRepository(),
+        sessionRepository: _MemorySessionRepository(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('¿Olvidó su contraseña?'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Recuperar contraseña'), findsOneWidget);
+    expect(find.text('Restablece tu acceso'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Enviar enlace'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('valida datos y muestra el error enviado por el servidor', (
@@ -159,12 +192,13 @@ void main() {
       AgroVidaApp(
         terrenoStore: store,
         authRepository: _FailedAuthRepository(),
+        parcelaRepository: _MemoryParcelaRepository(),
         sessionRepository: _MemorySessionRepository(),
       ),
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Iniciar sesión'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Iniciar sesión'));
     await tester.pumpAndSettle();
     expect(find.text('Ingrese su correo electrónico.'), findsOneWidget);
     expect(find.text('Ingrese su contraseña.'), findsOneWidget);
@@ -172,7 +206,7 @@ void main() {
     await _completeLogin(tester);
     await tester.pumpAndSettle();
     expect(find.text('Usuario o contraseña incorrectos.'), findsOneWidget);
-    expect(find.text('Resumen de campo'), findsNothing);
+    expect(find.text('Resumen de tu campo'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -187,6 +221,7 @@ void main() {
       AgroVidaApp(
         terrenoStore: store,
         authRepository: _SuccessfulAuthRepository(),
+        parcelaRepository: _MemoryParcelaRepository(),
         sessionRepository: sessionRepository,
       ),
     );
@@ -194,20 +229,25 @@ void main() {
     await _completeLogin(tester);
     await tester.pumpAndSettle();
 
-    expect(find.text('Sesión conectada'), findsOneWidget);
+    expect(find.byTooltip('Sesión conectada'), findsOneWidget);
+    await tester.tap(find.byTooltip('Sesión conectada'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mi cuenta'), findsOneWidget);
+    expect(find.text('Sesión activa'), findsOneWidget);
     expect(find.text('Juan Pérez'), findsOneWidget);
     expect(find.text('juan@gmail.com'), findsOneWidget);
+    expect(find.text('Mis terrenos'), findsOneWidget);
     expect(sessionRepository.user?.email, 'juan@gmail.com');
 
-    await tester.tap(find.byTooltip('Cerrar sesión'));
+    await tester.tap(find.text('Cerrar sesión'));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);
 
     await tester.tap(find.widgetWithText(FilledButton, 'Cerrar sesión'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Bienvenido'), findsOneWidget);
-    expect(find.text('Sesión conectada'), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Iniciar sesión'), findsOneWidget);
+    expect(find.byTooltip('Sesión conectada'), findsNothing);
     expect(sessionRepository.user, isNull);
     expect(tester.takeException(), isNull);
   });
@@ -233,13 +273,18 @@ void main() {
       AgroVidaApp(
         terrenoStore: store,
         authRepository: _SuccessfulAuthRepository(),
+        parcelaRepository: _MemoryParcelaRepository(),
         sessionRepository: sessionRepository,
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Bienvenido'), findsNothing);
-    expect(find.text('Sesión conectada'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Iniciar sesión'), findsNothing);
+    expect(find.byTooltip('Sesión conectada'), findsOneWidget);
+    await tester.tap(find.byTooltip('Sesión conectada'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mi cuenta'), findsOneWidget);
+    expect(find.text('Sesión activa'), findsOneWidget);
     expect(find.text('Juan Pérez'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -254,6 +299,7 @@ void main() {
     addTearDown(store.dispose);
     await store.crear(
       Terreno(
+        trabajadorPublicId: 'worker-juan',
         nombre: 'Lote norte',
         propietario: 'Responsable',
         latitud: 14.6350,
@@ -273,6 +319,7 @@ void main() {
           terrenoStore: store,
           ownsStore: false,
           authenticatedUser: const AuthenticatedUser(
+            workerPublicId: 'worker-juan',
             username: 'juan',
             email: 'juan@gmail.com',
             names: 'Juan',
@@ -287,9 +334,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Terrenos'));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Ver en mapa'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Ver en mapa'));
+    expect(find.byTooltip('Opciones del terreno'), findsOneWidget);
+    await tester.tap(find.byTooltip('Opciones del terreno'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ver en mapa'));
     await tester.pumpAndSettle();
 
     final mapPage = tester.widget<MapaPage>(find.byType(MapaPage));
@@ -315,16 +363,18 @@ void main() {
 
 Future<void> _completeLogin(WidgetTester tester) async {
   await tester.enterText(
-    find.widgetWithText(TextFormField, 'Correo electrónico'),
+    find.widgetWithText(TextFormField, 'Usuario o correo'),
     'juan@gmail.com',
   );
   await tester.enterText(
     find.widgetWithText(TextFormField, 'Contraseña'),
     'MiClave123',
   );
-  await tester.ensureVisible(find.text('Iniciar sesión'));
+  await tester.ensureVisible(
+    find.widgetWithText(FilledButton, 'Iniciar sesión'),
+  );
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Iniciar sesión'));
+  await tester.tap(find.widgetWithText(FilledButton, 'Iniciar sesión'));
   await tester.pump();
 }
 
@@ -382,6 +432,30 @@ class _MemorySessionRepository implements SessionRepository {
 
   @override
   Future<void> save(AuthenticatedUser user) async => this.user = user;
+}
+
+class _MemoryParcelaRepository implements ParcelaRepository {
+  @override
+  Future<ParcelaResult> crear({
+    required String workerPublicId,
+    required Terreno terreno,
+  }) async => const ParcelaResult(isSuccess: true);
+
+  @override
+  Future<ParcelaResult> editar({
+    required String workerPublicId,
+    required String parcelaPublicId,
+    required Terreno terreno,
+  }) async => const ParcelaResult(isSuccess: true);
+
+  @override
+  Future<ParcelaResult> eliminar({
+    required String workerPublicId,
+    required String parcelaPublicId,
+  }) async => const ParcelaResult(isSuccess: true);
+
+  @override
+  void dispose() {}
 }
 
 class _MemoryTerrenoRepository implements TerrenoRepository {

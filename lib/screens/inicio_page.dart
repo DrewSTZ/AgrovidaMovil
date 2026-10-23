@@ -1,7 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../data/auth_repository.dart';
+import '../models/terreno.dart';
 import '../state/terreno_store.dart';
+import 'cuenta_page.dart';
+
+part 'inicio/inicio_header.dart';
+part 'inicio/inicio_overview.dart';
+part 'inicio/inicio_tracking.dart';
+part 'inicio/inicio_transition.dart';
 
 class InicioPage extends StatefulWidget {
   const InicioPage({
@@ -42,506 +49,184 @@ class _InicioPageState extends State<InicioPage>
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return SafeArea(
       bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.only(bottom: 28),
-        children: [
-          _EntranceTransition(
-            animation: CurvedAnimation(
-              parent: _entranceController,
-              curve: const Interval(0, 0.58, curve: Curves.easeOutCubic),
+      child: ColoredBox(
+        color: colorScheme.surface,
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 28),
+          children: [
+            _EntranceTransition(
+              animation: CurvedAnimation(
+                parent: _entranceController,
+                curve: const Interval(0, 0.55, curve: Curves.easeOutCubic),
+              ),
+              verticalOffset: 10,
+              child: _ProfessionalHeader(
+                user: widget.authenticatedUser,
+                onOpenAccount: _openAccount,
+              ),
             ),
-            verticalOffset: 10,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-              color: Theme.of(context).colorScheme.primary,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.eco_outlined,
-                          color: Colors.white,
-                        ),
+                  _EntranceTransition(
+                    animation: CurvedAnimation(
+                      parent: _entranceController,
+                      curve: const Interval(
+                        0.12,
+                        0.58,
+                        curve: Curves.easeOutCubic,
                       ),
-                      const SizedBox(width: 12),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'AgroVida',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 25,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _formattedDate(DateTime.now()).toUpperCase(),
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: colorScheme.primary,
                                 fontWeight: FontWeight.w800,
+                                letterSpacing: 0.7,
                               ),
-                            ),
-                            SizedBox(height: 2),
-                            Text(
-                              'Agricultura de precisión',
-                              style: TextStyle(color: Color(0xFFDCECE1)),
-                            ),
-                          ],
                         ),
-                      ),
-                      IconButton(
-                        tooltip: 'Información de AgroVida',
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.white.withValues(alpha: 0.14),
-                          foregroundColor: Colors.white,
+                        const SizedBox(height: 7),
+                        Text(
+                          'Buenos días,\n${_firstName(widget.authenticatedUser.displayName)}',
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.4,
+                              ),
                         ),
-                        onPressed: () => showAboutDialog(
-                          context: context,
-                          applicationName: 'AgroVida',
-                          applicationVersion: 'Prototipo móvil',
-                          children: const [
-                            Text(
-                              'Gestión de parcelas y evidencias para el cultivo de banano.',
-                            ),
-                          ],
+                        const SizedBox(height: 8),
+                        Text(
+                          'Resumen de tu campo',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w700,
+                              ),
                         ),
-                        icon: const Icon(Icons.info_outline),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  _AccountSummary(
-                    user: widget.authenticatedUser,
-                    onLogout: _confirmLogout,
-                  ),
-                  const SizedBox(height: 18),
-                  const Text(
-                    'Resumen de campo',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 21,
-                      fontWeight: FontWeight.w700,
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 5),
-                  const Text(
-                    'Información disponible en este dispositivo.',
-                    style: TextStyle(color: Color(0xFFE8F5E9)),
-                  ),
                   const SizedBox(height: 16),
-                  AnimatedBuilder(
-                    animation: widget.terrenoStore,
-                    builder: (context, _) {
-                      return Row(
-                        children: [
-                          Expanded(
-                            child: _SummaryMetric(
-                              value: '${widget.terrenoStore.terrenos.length}',
-                              label: 'Terrenos\nregistrados',
-                              icon: Icons.grid_view_outlined,
-                            ),
+                  _EntranceTransition(
+                    animation: CurvedAnimation(
+                      parent: _entranceController,
+                      curve: const Interval(
+                        0.22,
+                        0.68,
+                        curve: Curves.easeOutCubic,
+                      ),
+                    ),
+                    child: AnimatedBuilder(
+                      animation: widget.terrenoStore,
+                      builder: (context, _) =>
+                          _FieldOverviewCard(store: widget.terrenoStore),
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  _EntranceTransition(
+                    animation: CurvedAnimation(
+                      parent: _entranceController,
+                      curve: const Interval(
+                        0.32,
+                        0.78,
+                        curve: Curves.easeOutCubic,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const _SectionTitle(title: 'Seguimiento'),
+                        const SizedBox(height: 10),
+                        AnimatedBuilder(
+                          animation: widget.terrenoStore,
+                          builder: (context, _) {
+                            final latestTerrain = _latestTerrain(
+                              widget.terrenoStore.terrenos,
+                            );
+
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: _TrackingCard(
+                                    icon: Icons.document_scanner_outlined,
+                                    eyebrow: 'Diagnóstico local',
+                                    title: 'Listo para analizar una hoja',
+                                    warmAccent: true,
+                                    onTap: () => widget.onOpenSection(3),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: _TrackingCard(
+                                    icon: Icons.landscape_outlined,
+                                    eyebrow: 'Terreno reciente',
+                                    title:
+                                        latestTerrain?.nombre ??
+                                        'Aún no hay terrenos',
+                                    onTap: () => widget.onOpenSection(1),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  _EntranceTransition(
+                    animation: CurvedAnimation(
+                      parent: _entranceController,
+                      curve: const Interval(
+                        0.44,
+                        0.9,
+                        curve: Curves.easeOutCubic,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const _SectionTitle(title: 'Actividad reciente'),
+                        const SizedBox(height: 6),
+                        AnimatedBuilder(
+                          animation: widget.terrenoStore,
+                          builder: (context, _) => _RecentActivity(
+                            store: widget.terrenoStore,
+                            onOpenTerrains: () => widget.onOpenSection(1),
+                            onOpenMap: () => widget.onOpenSection(2),
                           ),
-                          const SizedBox(width: 10),
-                          const Expanded(
-                            child: _SummaryMetric(
-                              value: 'GPS',
-                              label: 'Mapa y\ndelimitación',
-                              icon: Icons.location_searching_outlined,
-                            ),
-                          ),
-                        ],
-                      );
-                    },
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _EntranceTransition(
-                  animation: CurvedAnimation(
-                    parent: _entranceController,
-                    curve: const Interval(
-                      0.18,
-                      0.62,
-                      curve: Curves.easeOutCubic,
-                    ),
-                  ),
-                  child: Text(
-                    'Gestión de campo',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _EntranceTransition(
-                  animation: CurvedAnimation(
-                    parent: _entranceController,
-                    curve: const Interval(
-                      0.28,
-                      0.72,
-                      curve: Curves.easeOutCubic,
-                    ),
-                  ),
-                  child: _HomeModule(
-                    icon: Icons.grid_view_rounded,
-                    title: 'Gestión de parcelas',
-                    description:
-                        'Administra terrenos, responsables y coordenadas.',
-                    status: 'Disponible',
-                    onTap: () => widget.onOpenSection(1),
-                  ),
-                ),
-                _EntranceTransition(
-                  animation: CurvedAnimation(
-                    parent: _entranceController,
-                    curve: const Interval(
-                      0.38,
-                      0.82,
-                      curve: Curves.easeOutCubic,
-                    ),
-                  ),
-                  child: _HomeModule(
-                    icon: Icons.location_on_outlined,
-                    title: 'Mapa de parcelas',
-                    description:
-                        'Ubica y delimita los lotes directamente en el mapa.',
-                    status: 'Disponible',
-                    onTap: () => widget.onOpenSection(2),
-                  ),
-                ),
-                _EntranceTransition(
-                  animation: CurvedAnimation(
-                    parent: _entranceController,
-                    curve: const Interval(
-                      0.48,
-                      0.92,
-                      curve: Curves.easeOutCubic,
-                    ),
-                  ),
-                  child: _HomeModule(
-                    icon: Icons.assignment_outlined,
-                    title: 'Actividades y evidencias',
-                    description:
-                        'Registra labores y fotografías dentro de cada terreno.',
-                    status: 'Por terreno',
-                    onTap: () => widget.onOpenSection(1),
-                  ),
-                ),
-                _EntranceTransition(
-                  animation: CurvedAnimation(
-                    parent: _entranceController,
-                    curve: const Interval(0.58, 1, curve: Curves.easeOutCubic),
-                  ),
-                  child: _HomeModule(
-                    icon: Icons.eco_outlined,
-                    title: 'Diagnóstico de banano',
-                    description:
-                        'Prepara el análisis preliminar de fotografías del cultivo.',
-                    status: 'Próximamente',
-                    onTap: () => widget.onOpenSection(3),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _confirmLogout() async {
-    final shouldLogout = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        icon: const Icon(Icons.logout_rounded),
-        title: const Text('Cerrar sesión'),
-        content: Text(
-          '¿Deseas cerrar la sesión de '
-          '${widget.authenticatedUser.displayName}?',
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Cerrar sesión'),
-          ),
-        ],
-      ),
-    );
-
-    if (shouldLogout == true && mounted) await widget.onLogout();
-  }
-}
-
-class _AccountSummary extends StatelessWidget {
-  const _AccountSummary({required this.user, required this.onLogout});
-
-  final AuthenticatedUser user;
-  final Future<void> Function() onLogout;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 21,
-            backgroundColor: Colors.white,
-            foregroundColor: Theme.of(context).colorScheme.primary,
-            child: Text(
-              user.initials,
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-          ),
-          const SizedBox(width: 11),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF8FE0A8),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    const Text(
-                      'Sesión conectada',
-                      style: TextStyle(
-                        color: Color(0xFFDCECE1),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  user.displayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                if (user.accountIdentifier.isNotEmpty)
-                  Text(
-                    user.accountIdentifier,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.72),
-                      fontSize: 12,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          IconButton(
-            tooltip: 'Cerrar sesión',
-            onPressed: onLogout,
-            style: IconButton.styleFrom(
-              backgroundColor: Colors.white.withValues(alpha: 0.12),
-              foregroundColor: Colors.white,
-            ),
-            icon: const Icon(Icons.logout_rounded, size: 21),
-          ),
-        ],
       ),
     );
   }
-}
 
-class _SummaryMetric extends StatelessWidget {
-  const _SummaryMetric({
-    required this.value,
-    required this.label,
-    required this.icon,
-  });
-
-  final String value;
-  final String label;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: const Color(0xFFDCECE1), size: 20),
-          const SizedBox(height: 12),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 240),
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
-              child: ScaleTransition(scale: animation, child: child),
-            ),
-            child: Text(
-              value,
-              key: ValueKey(value),
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(label, style: const TextStyle(color: Color(0xFFDCECE1))),
-        ],
-      ),
-    );
-  }
-}
-
-class _EntranceTransition extends StatelessWidget {
-  const _EntranceTransition({
-    required this.animation,
-    required this.child,
-    this.verticalOffset = 16,
-  });
-
-  final Animation<double> animation;
-  final Widget child;
-  final double verticalOffset;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: animation,
-      child: child,
-      builder: (context, child) {
-        final value = animation.value;
-        return Opacity(
-          opacity: value,
-          child: Transform.translate(
-            offset: Offset(0, verticalOffset * (1 - value)),
-            child: child,
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _HomeModule extends StatelessWidget {
-  const _HomeModule({
-    required this.icon,
-    required this.title,
-    required this.description,
-    required this.status,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String description;
-  final String status;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Container(
-                width: 50,
-                height: 50,
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.primary,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: Colors.white),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      description,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        height: 1.35,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: status == 'Disponible'
-                            ? Theme.of(context).colorScheme.primaryContainer
-                            : Theme.of(
-                                context,
-                              ).colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        status,
-                        style: TextStyle(
-                          color: status == 'Disponible'
-                              ? Theme.of(context).colorScheme.onPrimaryContainer
-                              : Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_right),
-            ],
-          ),
+  void _openAccount() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => CuentaPage(
+          user: widget.authenticatedUser,
+          terrenoStore: widget.terrenoStore,
+          onOpenSection: widget.onOpenSection,
+          onLogout: widget.onLogout,
         ),
       ),
     );

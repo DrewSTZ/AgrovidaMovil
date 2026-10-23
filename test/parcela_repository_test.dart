@@ -7,6 +7,66 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('consulta y convierte las parcelas del trabajador', () async {
+    late http.Request sentRequest;
+    final repository = HttpParcelaRepository(
+      client: MockClient((request) async {
+        sentRequest = request;
+        return http.Response(
+          jsonEncode({
+            'success': true,
+            'worker': {
+              'publicId': 'worker-1',
+              'username': 'andree@example.com',
+            },
+            'total': 1,
+            'parcelas': [
+              {
+                'publicId': 'parcela-1',
+                'codigo': 'PAR-000017',
+                'nombre': 'Andree',
+                'descripcion': 'Cultivo de banano',
+                'areaHectareas': 7.98,
+                'createdAt': '2026-10-18 16:55:36.71853',
+                'trabajadorPublicId': 'otro-worker-no-confiable',
+                'finca': {
+                  'publicId': 'finca-1',
+                  'nombre': 'Finca Andree',
+                  'propietario': 'Andree',
+                  'descripcion': 'Producción',
+                },
+                'puntos': [
+                  {'orden': 2, 'latitud': 13.915974, 'longitud': -91.011679},
+                  {'orden': 1, 'latitud': 13.917534, 'longitud': -91.011261},
+                ],
+              },
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }),
+    );
+
+    final result = await repository.listar(workerPublicId: 'WORKER-1');
+
+    expect(result.isSuccess, isTrue);
+    expect(result.parcelas, hasLength(1));
+    expect(sentRequest.method, 'GET');
+    expect(sentRequest.url.path, '/AgroVida/Mobile/MobileGetParcelas.php');
+    expect(sentRequest.url.queryParameters['trabajador_public_id'], 'WORKER-1');
+    final parcela = result.parcelas.single;
+    expect(parcela.parcelaPublicId, 'parcela-1');
+    expect(parcela.trabajadorPublicId, 'worker-1');
+    expect(parcela.nombre, 'Andree');
+    expect(parcela.propietario, 'Andree');
+    expect(parcela.fincaNombre, 'Finca Andree');
+    expect(parcela.limite, hasLength(2));
+    expect(parcela.limite.first.latitud, 13.917534);
+    expect(parcela.latitud, closeTo(13.916754, 0.000001));
+    expect(parcela.creadoEn.year, 2026);
+  });
+
   test('envía la creación de parcela con el contrato acordado', () async {
     late http.Request sentRequest;
     final repository = HttpParcelaRepository(

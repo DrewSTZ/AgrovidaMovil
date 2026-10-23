@@ -4,8 +4,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../data/auth_repository.dart';
+import '../data/diagnostico_repository.dart';
+import '../models/banana_diagnosis.dart';
+import '../models/banana_leaf_validation.dart';
+import '../models/terreno.dart';
+import '../services/banana_diagnosis_service.dart';
+import '../services/banana_leaf_validator.dart';
 import '../services/image_quality_analyzer.dart';
 import '../services/lost_image_recovery.dart';
+import '../state/terreno_store.dart';
+import '../widgets/app_section_header.dart';
+import '../widgets/expandable_photo.dart';
+
+part 'diagnostico/diagnostico_header.dart';
+part 'diagnostico/diagnostico_capture.dart';
+part 'diagnostico/diagnostico_quality.dart';
+part 'diagnostico/diagnostico_result.dart';
+part 'diagnostico/diagnostico_save.dart';
+part 'diagnostico/diagnostico_supporting.dart';
 
 class DiagnosticoPage extends StatefulWidget {
   const DiagnosticoPage({
@@ -13,11 +30,23 @@ class DiagnosticoPage extends StatefulWidget {
     this.imagePicker,
     this.qualityAnalyzer = const ImageQualityAnalyzer(),
     this.lostImageRecovery = const LostImageRecovery(),
+    this.diagnosisAnalyzer,
+    this.leafValidator,
+    this.authenticatedUser,
+    this.terrenoStore,
+    this.apiRepository,
+    this.onOpenAccount,
   });
 
   final ImagePicker? imagePicker;
   final ImageQualityAnalyzer qualityAnalyzer;
   final LostImageRecovery lostImageRecovery;
+  final BananaDiagnosisAnalyzer? diagnosisAnalyzer;
+  final BananaLeafValidator? leafValidator;
+  final AuthenticatedUser? authenticatedUser;
+  final TerrenoStore? terrenoStore;
+  final DiagnosticoApiRepository? apiRepository;
+  final VoidCallback? onOpenAccount;
 
   @override
   State<DiagnosticoPage> createState() => _DiagnosticoPageState();
@@ -25,111 +54,240 @@ class DiagnosticoPage extends StatefulWidget {
 
 class _DiagnosticoPageState extends State<DiagnosticoPage> {
   late final ImagePicker _imagePicker;
+  late final BananaDiagnosisAnalyzer _diagnosisAnalyzer;
+  late final BananaLeafValidator _leafValidator;
+  late final bool _ownsDiagnosisAnalyzer;
+  late final bool _ownsLeafValidator;
   XFile? _selectedImage;
   ImageQualityResult? _qualityResult;
+  BananaDiagnosisResult? _diagnosisResult;
+  BananaLeafValidationResult? _leafValidationResult;
   bool _isAnalyzing = false;
+  bool _isUploading = false;
+  bool _uploadSucceeded = false;
   bool _wasRecovered = false;
   String? _errorMessage;
+  String? _uploadMessage;
+  String? _selectedParcelaPublicId;
+  String _imageOrigin = 'GALERIA';
+  DateTime? _capturedAt;
 
   @override
   void initState() {
     super.initState();
     _imagePicker = widget.imagePicker ?? ImagePicker();
+    _ownsDiagnosisAnalyzer = widget.diagnosisAnalyzer == null;
+    _diagnosisAnalyzer =
+        widget.diagnosisAnalyzer ?? TfliteBananaDiagnosisService();
+    _ownsLeafValidator = widget.leafValidator == null;
+    _leafValidator = widget.leafValidator ?? TfliteBananaLeafValidator();
+    widget.terrenoStore?.addListener(_onTerrenosChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _recoverLostImage();
     });
   }
 
   @override
+  void didUpdateWidget(covariant DiagnosticoPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.terrenoStore != widget.terrenoStore) {
+      oldWidget.terrenoStore?.removeListener(_onTerrenosChanged);
+      widget.terrenoStore?.addListener(_onTerrenosChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.terrenoStore?.removeListener(_onTerrenosChanged);
+    if (_ownsDiagnosisAnalyzer) {
+      _diagnosisAnalyzer.close();
+    }
+    if (_ownsLeafValidator) {
+      _leafValidator.close();
+    }
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final terrenosDisponibles = _terrenosDisponibles();
+    final selectedParcelaPublicId =
+        terrenosDisponibles.any(
+          (terreno) => terreno.parcelaPublicId == _selectedParcelaPublicId,
+        )
+        ? _selectedParcelaPublicId
+        : null;
+    final selectedTerreno = selectedParcelaPublicId == null
+        ? null
+        : terrenosDisponibles.firstWhere(
+            (terreno) => terreno.parcelaPublicId == selectedParcelaPublicId,
+          );
+    final hasTerminalResult =
+        _diagnosisResult != null ||
+        (_leafValidationResult != null && !_leafValidationResult!.isBananaLeaf);
+    final currentStep = hasTerminalResult
+        ? 3
+        : _selectedImage != null
+        ? 2
+        : 1;
     return SafeArea(
       bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+      child: Column(
         children: [
-          const Text(
-            'Diagnóstico de banano',
-            style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800),
+          AppSectionHeader(
+            title: 'Diagnóstico',
+            user:
+                widget.authenticatedUser ??
+                const AuthenticatedUser(
+                  username: 'agrovida',
+                  email: '',
+                  names: 'AgroVida',
+                  lastNames: '',
+                  role: '',
+                ),
+            onOpenAccount: widget.onOpenAccount ?? () {},
           ),
-          const SizedBox(height: 6),
-          Text(
-            'Toma una fotografía clara de la hoja. AgroVida revisará su calidad antes del análisis.',
-            style: TextStyle(
-              color: colorScheme.onSurfaceVariant,
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 20),
-          if (_selectedImage == null) ...[
-            _CaptureCard(
-              onCamera: () => _pickAndAnalyze(ImageSource.camera),
-              onGallery: () => _pickAndAnalyze(ImageSource.gallery),
-            ),
-            if (_errorMessage != null) ...[
-              const SizedBox(height: 14),
-              _ErrorCard(message: _errorMessage!),
-            ],
-            const SizedBox(height: 20),
-            const _PhotoGuide(),
-          ] else ...[
-            _ImagePreview(
-              image: _selectedImage!,
-              isAnalyzing: _isAnalyzing,
-            ),
-            const SizedBox(height: 14),
-            if (_wasRecovered) ...[
-              const _RecoveredPhotoNotice(),
-              const SizedBox(height: 12),
-            ],
-            if (_errorMessage != null)
-              _ErrorCard(message: _errorMessage!)
-            else if (_qualityResult != null)
-              _QualityResultCard(result: _qualityResult!),
-            const SizedBox(height: 14),
-            Row(
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
               children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _isAnalyzing
-                        ? null
-                        : () => _pickAndAnalyze(ImageSource.gallery),
-                    icon: const Icon(Icons.photo_library_outlined),
-                    label: const Text('Galería'),
-                  ),
+                _DiagnosisProgress(currentStep: currentStep),
+                const SizedBox(height: 18),
+                _DiagnosisParcelSelector(
+                  terrenos: terrenosDisponibles,
+                  selectedParcelaPublicId: selectedParcelaPublicId,
+                  enabled: !_isUploading && !_uploadSucceeded,
+                  onChanged: (value) {
+                    setState(() {
+                      _selectedParcelaPublicId = value;
+                      _uploadMessage = null;
+                    });
+                  },
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: _isAnalyzing
-                        ? null
-                        : () => _pickAndAnalyze(ImageSource.camera),
-                    icon: const Icon(Icons.camera_alt_outlined),
-                    label: const Text('Otra foto'),
+                const SizedBox(height: 14),
+                if (_selectedImage == null) ...[
+                  _CaptureCard(
+                    enabled: selectedParcelaPublicId != null,
+                    onCamera: () => _pickAndAnalyze(ImageSource.camera),
+                    onGallery: () => _pickAndAnalyze(ImageSource.gallery),
                   ),
-                ),
+                  if (_errorMessage != null) ...[
+                    const SizedBox(height: 14),
+                    _ErrorCard(message: _errorMessage!),
+                  ],
+                  const SizedBox(height: 14),
+                  const _PhotoGuide(),
+                  const SizedBox(height: 14),
+                  const _PrivacyNotice(),
+                ] else ...[
+                  _ImagePreview(
+                    image: _selectedImage!,
+                    isAnalyzing: _isAnalyzing,
+                  ),
+                  const SizedBox(height: 14),
+                  if (_wasRecovered) ...[
+                    const _RecoveredPhotoNotice(),
+                    const SizedBox(height: 12),
+                  ],
+                  if (_errorMessage != null)
+                    _ErrorCard(message: _errorMessage!)
+                  else ...[
+                    if (_qualityResult != null) ...[
+                      if (_diagnosisResult != null &&
+                          _qualityResult!.isAcceptable)
+                        const _QualityChecksSummary()
+                      else
+                        _QualityResultCard(result: _qualityResult!),
+                    ],
+                    if (_leafValidationResult != null) ...[
+                      const SizedBox(height: 12),
+                      _LeafValidationCard(result: _leafValidationResult!),
+                    ],
+                    if (_diagnosisResult != null) ...[
+                      const SizedBox(height: 12),
+                      _DiagnosisResultCard(result: _diagnosisResult!),
+                    ],
+                    if (_diagnosisResult != null &&
+                        _leafValidationResult?.isBananaLeaf == true) ...[
+                      const SizedBox(height: 12),
+                      _DiagnosisSaveCard(
+                        selectedTerreno: selectedTerreno,
+                        isUploading: _isUploading,
+                        uploadSucceeded: _uploadSucceeded,
+                        message: _uploadMessage,
+                        onSave: _saveDiagnosis,
+                      ),
+                    ],
+                  ],
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _isAnalyzing
+                              ? null
+                              : () => _pickAndAnalyze(ImageSource.gallery),
+                          icon: const Icon(Icons.photo_library_outlined),
+                          label: const Text('Galería'),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: _isAnalyzing
+                              ? null
+                              : () => _pickAndAnalyze(ImageSource.camera),
+                          icon: const Icon(Icons.camera_alt_outlined),
+                          label: const Text('Otra foto'),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  const _PrivacyNotice(),
+                ],
               ],
             ),
-            const SizedBox(height: 16),
-            const _PrivacyNotice(),
-          ],
+          ),
         ],
       ),
     );
   }
 
   Future<void> _pickAndAnalyze(ImageSource source) async {
+    if ((_selectedParcelaPublicId?.trim() ?? '').isEmpty) {
+      setState(() {
+        _errorMessage =
+            'Selecciona primero el lote donde se realizó el diagnóstico.';
+      });
+      return;
+    }
     try {
-      final image = await _imagePicker.pickImage(
-        source: source,
-        imageQuality: 92,
-        maxWidth: 1920,
-      );
+      // Gallery images may already be compressed by the operating system.
+      // Preserve their original bytes so the quality check does not confuse
+      // recompression artifacts or resampling with a lack of sharpness.
+      final image = source == ImageSource.gallery
+          ? await _imagePicker.pickImage(source: source)
+          : await _imagePicker.pickImage(
+              source: source,
+              imageQuality: 92,
+              maxWidth: 1920,
+            );
       if (image == null || !mounted) return;
-      await _analyzeImage(image);
+      await _analyzeImage(
+        image,
+        origin: source == ImageSource.camera ? 'CAMARA' : 'GALERIA',
+      );
     } on PlatformException catch (error) {
       if (!mounted) return;
-      final permissionDenied = error.code.toLowerCase().contains('denied') ||
+      final permissionDenied =
+          error.code.toLowerCase().contains('denied') ||
           error.code.toLowerCase().contains('permission');
       setState(() {
         _isAnalyzing = false;
@@ -166,7 +324,11 @@ class _DiagnosticoPageState extends State<DiagnosticoPage> {
     if (!mounted || recovered.isEmpty) return;
     if (recovered.image != null) {
       try {
-        await _analyzeImage(recovered.image!, wasRecovered: true);
+        await _analyzeImage(
+          recovered.image!,
+          wasRecovered: true,
+          origin: 'RECUPERADA',
+        );
       } catch (_) {
         if (!mounted) return;
         setState(() {
@@ -186,443 +348,128 @@ class _DiagnosticoPageState extends State<DiagnosticoPage> {
   Future<void> _analyzeImage(
     XFile image, {
     bool wasRecovered = false,
+    required String origin,
   }) async {
     setState(() {
       _selectedImage = image;
       _qualityResult = null;
+      _diagnosisResult = null;
+      _leafValidationResult = null;
       _errorMessage = null;
+      _uploadMessage = null;
       _isAnalyzing = true;
+      _isUploading = false;
+      _uploadSucceeded = false;
       _wasRecovered = wasRecovered;
+      _imageOrigin = origin;
+      _capturedAt = DateTime.now();
     });
 
     final bytes = await image.readAsBytes();
-    final result = await widget.qualityAnalyzer.analyze(bytes);
+    final qualityResult = await widget.qualityAnalyzer.analyze(bytes);
+    if (!mounted) return;
+    setState(() => _qualityResult = qualityResult);
+    if (!qualityResult.isAcceptable) {
+      setState(() => _isAnalyzing = false);
+      return;
+    }
+
+    final leafValidationResult = await _leafValidator.validate(bytes);
+    if (!mounted) return;
+    setState(() => _leafValidationResult = leafValidationResult);
+    if (!leafValidationResult.isBananaLeaf) {
+      setState(() => _isAnalyzing = false);
+      return;
+    }
+
+    final diagnosisResult = await _diagnosisAnalyzer.analyze(bytes);
     if (!mounted) return;
     setState(() {
-      _qualityResult = result;
+      _diagnosisResult = diagnosisResult;
       _isAnalyzing = false;
     });
   }
-}
 
-class _CaptureCard extends StatelessWidget {
-  const _CaptureCard({required this.onCamera, required this.onGallery});
-
-  final VoidCallback onCamera;
-  final VoidCallback onGallery;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [colors.primary, colors.primary.withValues(alpha: 0.88)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: 70,
-            height: 70,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.14),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.document_scanner_outlined,
-              color: Colors.white,
-              size: 36,
-            ),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            'Fotografía una hoja',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 21,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 7),
-          Text(
-            'Primero comprobaremos que tenga buena luz, nitidez y contraste.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.86),
-              height: 1.4,
-            ),
-          ),
-          const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              key: const ValueKey('diagnosis-camera-button'),
-              onPressed: onCamera,
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: colors.primary,
-              ),
-              icon: const Icon(Icons.camera_alt_outlined),
-              label: const Text('Tomar fotografía'),
-            ),
-          ),
-          const SizedBox(height: 8),
-          TextButton.icon(
-            key: const ValueKey('diagnosis-gallery-button'),
-            onPressed: onGallery,
-            style: TextButton.styleFrom(foregroundColor: Colors.white),
-            icon: const Icon(Icons.photo_library_outlined),
-            label: const Text('Elegir de la galería'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ImagePreview extends StatelessWidget {
-  const _ImagePreview({required this.image, required this.isAnalyzing});
-
-  final XFile image;
-  final bool isAnalyzing;
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(22),
-      child: AspectRatio(
-        aspectRatio: 4 / 3,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Image.file(File(image.path), fit: BoxFit.cover),
-            if (isAnalyzing) ...[
-              const ColoredBox(color: Color(0x8F000000)),
-              const Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CircularProgressIndicator(color: Colors.white),
-                    SizedBox(height: 14),
-                    Text(
-                      'Revisando la fotografía…',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _QualityResultCard extends StatelessWidget {
-  const _QualityResultCard({required this.result});
-
-  final ImageQualityResult result;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final accepted = result.isAcceptable;
-    final tone = accepted ? colors.primary : colors.error;
-    final background = accepted
-        ? colors.primaryContainer.withValues(alpha: 0.55)
-        : colors.errorContainer.withValues(alpha: 0.65);
-
-    return Container(
-      key: const ValueKey('diagnosis-quality-result'),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                accepted
-                    ? Icons.check_circle_rounded
-                    : Icons.photo_camera_back_outlined,
-                color: tone,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      accepted
-                          ? 'Foto lista para el diagnóstico'
-                          : 'Necesitamos otra fotografía',
-                      style: TextStyle(
-                        color: tone,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      accepted
-                          ? 'La imagen tiene calidad suficiente. El reconocimiento de enfermedades se incorporará con el modelo de la semana 8.'
-                          : _recommendation(result.issues),
-                      style: TextStyle(
-                        color: accepted
-                            ? colors.onPrimaryContainer
-                            : colors.onErrorContainer,
-                        height: 1.35,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 15),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _QualityChip(
-                label: 'Iluminación',
-                isValid: result.hasGoodLighting,
-              ),
-              _QualityChip(label: 'Nitidez', isValid: result.isSharp),
-              _QualityChip(
-                label: 'Contraste',
-                isValid: result.hasEnoughContrast,
-              ),
-              _QualityChip(
-                label: 'Encuadre',
-                isValid: result.hasUsableFraming,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _recommendation(Set<ImageQualityIssue> issues) {
-    final recommendations = <String>[];
-    if (issues.contains(ImageQualityIssue.tooDark)) {
-      recommendations.add('busca un lugar con más luz');
+  List<Terreno> _terrenosDisponibles() {
+    final unique = <String, Terreno>{};
+    for (final terreno in widget.terrenoStore?.terrenos ?? const <Terreno>[]) {
+      final publicId = terreno.parcelaPublicId.trim();
+      if (publicId.isNotEmpty) unique[publicId] = terreno;
     }
-    if (issues.contains(ImageQualityIssue.tooBright)) {
-      recommendations.add('evita el sol directo o el flash');
+    final terrenos = unique.values.toList(growable: false);
+    terrenos.sort(
+      (first, second) =>
+          first.nombre.toLowerCase().compareTo(second.nombre.toLowerCase()),
+    );
+    return terrenos;
+  }
+
+  void _onTerrenosChanged() {
+    if (!mounted) return;
+    final selectedId = _selectedParcelaPublicId;
+    final stillExists =
+        selectedId == null ||
+        _terrenosDisponibles().any(
+          (terreno) => terreno.parcelaPublicId == selectedId,
+        );
+    setState(() {
+      if (!stillExists) _selectedParcelaPublicId = null;
+    });
+  }
+
+  Future<void> _saveDiagnosis() async {
+    if (_isUploading || _uploadSucceeded) return;
+    final repository = widget.apiRepository;
+    final user = widget.authenticatedUser;
+    final image = _selectedImage;
+    final diagnosis = _diagnosisResult;
+    final leafValidation = _leafValidationResult;
+    final parcelaPublicId = _selectedParcelaPublicId?.trim() ?? '';
+
+    if (repository == null) {
+      setState(() {
+        _uploadMessage =
+            'El servicio para guardar diagnósticos no está disponible.';
+      });
+      return;
     }
-    if (issues.contains(ImageQualityIssue.blurry)) {
-      recommendations.add('mantén el teléfono firme y enfoca la hoja');
+    if (user == null || user.workerPublicId.trim().isEmpty) {
+      setState(() {
+        _uploadMessage =
+            'La sesión no tiene el identificador del trabajador. Vuelve a iniciar sesión.';
+      });
+      return;
     }
-    if (issues.contains(ImageQualityIssue.lowContrast)) {
-      recommendations.add('acércate y usa un fondo que se distinga de la hoja');
+    if (parcelaPublicId.isEmpty) {
+      setState(
+        () => _uploadMessage = 'Selecciona la parcela de esta fotografía.',
+      );
+      return;
     }
-    if (issues.contains(ImageQualityIssue.tooSmall)) {
-      recommendations.add('usa una imagen de mayor resolución');
-    }
-    if (issues.contains(ImageQualityIssue.extremeAspectRatio)) {
-      recommendations.add('encuadra la hoja completa en una foto normal');
-    }
-    return '${recommendations.join(', ')}.';
-  }
-}
+    if (image == null || diagnosis == null || leafValidation == null) return;
 
-class _RecoveredPhotoNotice extends StatelessWidget {
-  const _RecoveredPhotoNotice();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
-      decoration: BoxDecoration(
-        color: colors.secondaryContainer,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.restore_rounded, color: colors.onSecondaryContainer),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Text(
-              'Recuperamos la fotografía que Android había interrumpido.',
-              style: TextStyle(
-                color: colors.onSecondaryContainer,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
+    setState(() {
+      _isUploading = true;
+      _uploadMessage = null;
+    });
+    final result = await repository.crear(
+      DiagnosticoUpload(
+        workerPublicId: user.workerPublicId,
+        parcelaPublicId: parcelaPublicId,
+        imagePath: image.path,
+        imageName: image.name,
+        origin: _imageOrigin,
+        capturedAt: _capturedAt ?? DateTime.now(),
+        diagnosis: diagnosis,
+        leafValidation: leafValidation,
+        confidenceThreshold: TfliteBananaDiagnosisService.confidenceThreshold,
       ),
     );
-  }
-}
-
-class _QualityChip extends StatelessWidget {
-  const _QualityChip({required this.label, required this.isValid});
-
-  final String label;
-  final bool isValid;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final color = isValid ? colors.primary : colors.error;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(30),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            isValid ? Icons.check_rounded : Icons.close_rounded,
-            color: color,
-            size: 17,
-          ),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(color: color, fontWeight: FontWeight.w700),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PhotoGuide extends StatelessWidget {
-  const _PhotoGuide();
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Cómo tomar una buena foto',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 14),
-            const _GuideItem(
-              icon: Icons.light_mode_outlined,
-              text: 'Usa luz natural, sin sombras fuertes ni reflejos.',
-            ),
-            const _GuideItem(
-              icon: Icons.center_focus_strong_outlined,
-              text: 'Enfoca la hoja completa y mantén el teléfono firme.',
-            ),
-            const _GuideItem(
-              icon: Icons.zoom_in_map_outlined,
-              text: 'Acércate lo suficiente para que el daño sea visible.',
-            ),
-            const SizedBox(height: 4),
-            const _PrivacyNotice(),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _GuideItem extends StatelessWidget {
-  const _GuideItem({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: colors.primary, size: 21),
-          const SizedBox(width: 11),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(color: colors.onSurfaceVariant, height: 1.35),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PrivacyNotice extends StatelessWidget {
-  const _PrivacyNotice();
-
-  @override
-  Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.onSurfaceVariant;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(Icons.phonelink_lock_outlined, color: color, size: 19),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            'La revisión de calidad se realiza en el teléfono; esta pantalla no envía la foto al servidor.',
-            style: TextStyle(color: color, fontSize: 12.5, height: 1.35),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ErrorCard extends StatelessWidget {
-  const _ErrorCard({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colors.errorContainer,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.error_outline_rounded, color: colors.error),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(color: colors.onErrorContainer, height: 1.35),
-            ),
-          ),
-        ],
-      ),
-    );
+    if (!mounted) return;
+    setState(() {
+      _isUploading = false;
+      _uploadSucceeded = result.isSuccess;
+      _uploadMessage = result.message;
+    });
   }
 }

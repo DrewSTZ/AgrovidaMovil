@@ -37,11 +37,11 @@ class ImageQualityResult {
 
   bool get isSharp => !issues.contains(ImageQualityIssue.blurry);
 
-  bool get hasEnoughContrast =>
-      !issues.contains(ImageQualityIssue.lowContrast);
+  bool get hasEnoughContrast => !issues.contains(ImageQualityIssue.lowContrast);
+
+  bool get hasEnoughResolution => !issues.contains(ImageQualityIssue.tooSmall);
 
   bool get hasUsableFraming =>
-      !issues.contains(ImageQualityIssue.tooSmall) &&
       !issues.contains(ImageQualityIssue.extremeAspectRatio);
 }
 
@@ -52,8 +52,14 @@ class ImageQualityAnalyzer {
   static const _darkLuminanceLimit = 52.0;
   static const _brightLuminanceLimit = 230.0;
   static const _minimumContrast = 18.0;
-  static const _minimumLaplacianVariance = 90.0;
-  static const _minimumShortSide = 480;
+  // Banana leaves contain large, naturally smooth areas. The disease model is
+  // trained at 224 x 224, so low-resolution dataset images need a gentler blur
+  // threshold than full-size camera photographs. Both limits continue to
+  // reject uniform or severely blurred images without penalizing leaf texture.
+  static const _minimumLaplacianVariance = 15.0;
+  static const _minimumLowResolutionLaplacianVariance = 7.0;
+  static const _lowResolutionShortSide = 256;
+  static const _minimumShortSide = 224;
   static const _maximumAspectRatio = 3.0;
 
   Future<ImageQualityResult> analyze(Uint8List bytes) async {
@@ -160,6 +166,9 @@ class ImageQualityAnalyzer {
     final shortSide = math.min(sourceWidth, sourceHeight);
     final longSide = math.max(sourceWidth, sourceHeight);
     final aspectRatio = longSide / shortSide;
+    final minimumSharpness = shortSide <= _lowResolutionShortSide
+        ? _minimumLowResolutionLaplacianVariance
+        : _minimumLaplacianVariance;
     final issues = <ImageQualityIssue>{};
     if (average < _darkLuminanceLimit || darkRatio > 0.62) {
       issues.add(ImageQualityIssue.tooDark);
@@ -170,7 +179,7 @@ class ImageQualityAnalyzer {
     if (contrastDeviation < _minimumContrast) {
       issues.add(ImageQualityIssue.lowContrast);
     }
-    if (laplacianVariance < _minimumLaplacianVariance) {
+    if (laplacianVariance < minimumSharpness) {
       issues.add(ImageQualityIssue.blurry);
     }
     if (shortSide < _minimumShortSide) {
