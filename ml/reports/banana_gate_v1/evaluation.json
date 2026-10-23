@@ -1,0 +1,74 @@
+{
+  "model": "ml/models/agrovida_banana_leaf_gate_v1.pt",
+  "classes": {
+    "0": "hoja_banano",
+    "1": "imagen_no_valida"
+  },
+  "banana_class_index": 0,
+  "selected_threshold": 0.9,
+  "selection_rules": {
+    "minimum_threshold": 0.9,
+    "minimum_banana_precision": 0.99,
+    "maximum_invalid_false_accept_rate": 0.01
+  },
+  "validation": {
+    "threshold": 0.9,
+    "true_positive": 234,
+    "false_positive": 0,
+    "true_negative": 239,
+    "false_negative": 5,
+    "accuracy": 0.9895397489539749,
+    "banana_precision": 1.0,
+    "banana_recall": 0.9790794979079498,
+    "invalid_false_accept_rate": 0.0,
+    "false_accepts_by_source": {
+      "general": {
+        "accepted": 0,
+        "total": 119,
+        "rate": 0.0
+      },
+      "other_leaf": {
+        "accepted": 0,
+        "total": 120,
+        "rate": 0.0
+      }
+    }
+  },
+  "test": {
+    "threshold": 0.9,
+    "true_positive": 228,
+    "false_positive": 0,
+    "true_negative": 238,
+    "false_negative": 10,
+    "accuracy": 0.9789915966386554,
+    "banana_precision": 1.0,
+    "banana_recall": 0.957983193277311,
+    "invalid_false_accept_rate": 0.0,
+    "false_accepts_by_source": {
+      "general": {
+        "accepted": 0,
+        "total": 119,
+        "rate": 0.0
+      },
+      "other_leaf": {
+        "accepted": 0,
+        "total": 119,
+        "rate": 0.0
+      }
+    }
+  },
+  "validation_probability_ranges": {
+    "hoja_banano": {
+      "minimum": 0.6408503651618958,
+      "median": 0.9996562004089355,
+      "maximum": 0.9999998807907104
+    },
+    "imagen_no_valida": {
+      "minimum": 4.725657799103944e-12,
+      "median": 5.2351615522638895e-06,
+      "maximum": 0.2496916800737381
+    }
+  },
+  "candidate_count": 235,
+  "warning": "Filtro preventivo entrenado con fuentes abiertas limitadas; debe ampliarse con fotografias reales de uso de AgroVida."
+}

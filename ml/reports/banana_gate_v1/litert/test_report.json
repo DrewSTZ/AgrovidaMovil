@@ -1,0 +1,47 @@
+{
+  "model": "assets/models/agrovida_banana_leaf_gate_v1.tflite",
+  "dataset": "ml/data/banana_gate_v1",
+  "split": "test",
+  "classes": [
+    "hoja_banano",
+    "imagen_no_valida"
+  ],
+  "total": 476,
+  "correct": 476,
+  "errors": 0,
+  "accuracy": 1.0,
+  "macro_f1": 1.0,
+  "candidate_low_confidence_threshold": 0.9,
+  "below_candidate_threshold": 11,
+  "per_class": {
+    "hoja_banano": {
+      "total": 238,
+      "correct": 238,
+      "errors": 0,
+      "accuracy_recall": 1.0,
+      "precision": 1.0,
+      "f1": 1.0,
+      "confused_as": {}
+    },
+    "imagen_no_valida": {
+      "total": 238,
+      "correct": 238,
+      "errors": 0,
+      "accuracy_recall": 1.0,
+      "precision": 1.0,
+      "f1": 1.0,
+      "confused_as": {}
+    }
+  },
+  "confusion_matrix": {
+    "hoja_banano": {
+      "hoja_banano": 238,
+      "imagen_no_valida": 0
+    },
+    "imagen_no_valida": {
+      "hoja_banano": 0,
+      "imagen_no_valida": 238
+    }
+  },
+  "warning": "Baseline de investigación. El umbral de confianza es candidato y debe calibrarse antes de integrarlo. No sustituye un diagnóstico profesional."
+}

@@ -1,0 +1,89 @@
+{
+  "source": "ml/reports/litert_v1/val_predictions.csv",
+  "selection_split": "validation",
+  "selected_threshold": 0.95,
+  "reason": "Equilibra una precisión alta entre resultados aceptados con una cobertura útil. Las fotos bajo el umbral se muestran como no concluyentes.",
+  "results": [
+    {
+      "threshold": 0.5,
+      "accepted": 239,
+      "inconclusive": 0,
+      "coverage": 1.0,
+      "accepted_accuracy": 0.9790795,
+      "accepted_errors": 5
+    },
+    {
+      "threshold": 0.6,
+      "accepted": 237,
+      "inconclusive": 2,
+      "coverage": 0.9916318,
+      "accepted_accuracy": 0.97890295,
+      "accepted_errors": 5
+    },
+    {
+      "threshold": 0.7,
+      "accepted": 236,
+      "inconclusive": 3,
+      "coverage": 0.9874477,
+      "accepted_accuracy": 0.97881356,
+      "accepted_errors": 5
+    },
+    {
+      "threshold": 0.75,
+      "accepted": 236,
+      "inconclusive": 3,
+      "coverage": 0.9874477,
+      "accepted_accuracy": 0.97881356,
+      "accepted_errors": 5
+    },
+    {
+      "threshold": 0.8,
+      "accepted": 235,
+      "inconclusive": 4,
+      "coverage": 0.9832636,
+      "accepted_accuracy": 0.9787234,
+      "accepted_errors": 5
+    },
+    {
+      "threshold": 0.85,
+      "accepted": 233,
+      "inconclusive": 6,
+      "coverage": 0.9748954,
+      "accepted_accuracy": 0.97854077,
+      "accepted_errors": 5
+    },
+    {
+      "threshold": 0.9,
+      "accepted": 231,
+      "inconclusive": 8,
+      "coverage": 0.9665272,
+      "accepted_accuracy": 0.97835498,
+      "accepted_errors": 5
+    },
+    {
+      "threshold": 0.95,
+      "accepted": 224,
+      "inconclusive": 15,
+      "coverage": 0.93723849,
+      "accepted_accuracy": 0.99107143,
+      "accepted_errors": 2
+    },
+    {
+      "threshold": 0.98,
+      "accepted": 214,
+      "inconclusive": 25,
+      "coverage": 0.89539749,
+      "accepted_accuracy": 0.9953271,
+      "accepted_errors": 1
+    },
+    {
+      "threshold": 0.99,
+      "accepted": 200,
+      "inconclusive": 39,
+      "coverage": 0.83682008,
+      "accepted_accuracy": 0.995,
+      "accepted_errors": 1
+    }
+  ],
+  "warning": "La confianza no garantiza que la clase sea correcta. El diagnóstico es orientativo y debe validarse con fotografías reales de Guatemala."
+}

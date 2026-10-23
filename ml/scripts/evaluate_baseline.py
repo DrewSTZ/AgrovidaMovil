@@ -71,13 +71,28 @@ def main() -> None:
             f"modelo={classes}, dataset={dataset_classes}"
         )
 
-    predictions = model.predict(
-        source=[str(path) for path in image_paths],
-        imgsz=args.imgsz,
-        batch=args.batch,
-        device=args.device,
-        verbose=False,
-    )
+    if args.model.suffix.lower() == ".tflite":
+        # LiteRT exports use a fixed batch of one. Passing a list to
+        # Ultralytics would combine all images into a single incompatible
+        # tensor, so each image is evaluated with the same interpreter.
+        predictions = []
+        for image_path in image_paths:
+            predictions.extend(
+                model.predict(
+                    source=str(image_path),
+                    imgsz=args.imgsz,
+                    device=args.device,
+                    verbose=False,
+                )
+            )
+    else:
+        predictions = model.predict(
+            source=[str(path) for path in image_paths],
+            imgsz=args.imgsz,
+            batch=args.batch,
+            device=args.device,
+            verbose=False,
+        )
     if len(predictions) != len(image_paths):
         raise SystemExit("La cantidad de predicciones no coincide con las imágenes")
 
@@ -162,11 +177,13 @@ def main() -> None:
 
     output_dir = args.output.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
-    (output_dir / "test_report.json").write_text(
+    (output_dir / f"{args.split}_report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     fieldnames = list(rows[0])
-    with (output_dir / "test_predictions.csv").open("w", encoding="utf-8", newline="") as file:
+    with (output_dir / f"{args.split}_predictions.csv").open(
+        "w", encoding="utf-8", newline=""
+    ) as file:
         writer = csv.DictWriter(file, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(rows)

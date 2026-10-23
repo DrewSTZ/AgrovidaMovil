@@ -1,8 +1,9 @@
-# AgroVida IA — baseline de la semana 8
+# AgroVida IA — semanas 8 y 10
 
 Este módulo prepara y entrena un clasificador de imágenes de hojas de banano.
-No forma parte todavía de la aplicación Flutter: su objetivo es producir y
-evaluar el primer modelo reproducible antes de integrarlo al teléfono.
+El baseline de la semana 8 produce el primer modelo reproducible. En la semana
+10 se exporta a LiteRT/TFLite y se integra para ejecutar el diagnóstico
+localmente en Flutter.
 
 ## Alcance de las clases
 
@@ -168,6 +169,57 @@ El comando muestra la clase estimada, la confianza y la probabilidad asignada
 a cada clase. La fotografía debe mostrar principalmente una hoja de banano;
 el modelo no debe utilizarse todavía con otros cultivos ni como confirmación
 definitiva de una enfermedad.
+
+## Exportación e integración móvil
+
+La exportación actual conserva la entrada RGB NCHW de `1 × 3 × 224 × 224`:
+
+```bash
+python ml/scripts/export_litert.py \
+  --model ml/models/agrovida_banano_yolov8n_cls_v2.pt \
+  --output assets/models/agrovida_banano_v2.tflite \
+  --imgsz 224
+```
+
+La versión TFLite v2 obtuvo 96.30 % en la prueba reservada, exactamente igual
+que el modelo PyTorch. El umbral de confianza se calibró con validación y quedó
+en 0.95; debajo de este valor la app presenta `Resultado no concluyente`. El
+detalle y las gráficas están en `ml/reports/bananalsd_v2` y la comprobación del
+archivo móvil en `ml/reports/litert_v2`.
+
+## Filtro de contenido: hoja de banano
+
+El clasificador de enfermedades conoce `cordana`, `pestalotiopsis`,
+`saludable` y `sigatoka`. Por sí solo siempre intentaría asignar una de esas clases, incluso
+si recibe la fotografía de una persona, un objeto u otro cultivo. Para evitar
+ese comportamiento, la aplicación ejecuta primero un segundo modelo binario:
+
+1. revisión de iluminación, nitidez, contraste y encuadre;
+2. filtro `hoja_banano` frente a `imagen_no_valida`;
+3. diagnóstico de Cordana, Pestalotiopsis, Sigatoka o hoja saludable
+   únicamente cuando el filtro anterior alcanza 90 %.
+
+El dataset del filtro conserva las 1,773 hojas de banano originales y añade
+la misma cantidad de ejemplos negativos. Estos se reparten entre hojas de
+otros cultivos y fotografías generales:
+
+- hojas de maíz, papa, arroz, tomate y marañón del dataset
+  `10.17632/z6jp232g5j.1`, CC BY 4.0;
+- un subconjunto de validación de Open Images con personas, animales,
+  vehículos, edificios, objetos y alimentos. Open Images lista esas imágenes
+  bajo CC BY 2.0 y recomienda verificar los metadatos de cada archivo.
+
+Los grupos de imágenes visualmente similares se mantienen en un solo
+subconjunto. La prueba reservada contiene 238 hojas de banano y 238 imágenes
+inválidas. Con el umbral de 0.90, el modelo TFLite aceptó 228 hojas de banano,
+rechazó por precaución 10 hojas dudosas y no dejó pasar ninguna de las 238
+imágenes inválidas de prueba. Estos resultados siguen siendo preliminares y
+deben ampliarse con fotografías reales tomadas por usuarios de AgroVida en
+Guatemala.
+
+Este filtro funciona localmente porque forma parte del diagnóstico. No agrega
+la cola offline ni la sincronización de parcelas, actividades, observaciones
+o fotografías; esas funciones continúan pendientes.
 
 ## Reproducibilidad
 

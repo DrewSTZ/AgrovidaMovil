@@ -1,0 +1,85 @@
+{
+  "model": "ml/models/agrovida_banano_yolov8n_cls_v2.pt",
+  "dataset": "ml/data/bananalsd_v2",
+  "split": "val",
+  "classes": [
+    "cordana",
+    "pestalotiopsis",
+    "saludable",
+    "sigatoka"
+  ],
+  "total": 135,
+  "correct": 134,
+  "errors": 1,
+  "accuracy": 0.99259259,
+  "macro_f1": 0.98996387,
+  "candidate_low_confidence_threshold": 0.7,
+  "below_candidate_threshold": 3,
+  "per_class": {
+    "cordana": {
+      "total": 24,
+      "correct": 23,
+      "errors": 1,
+      "accuracy_recall": 0.95833333,
+      "precision": 1.0,
+      "f1": 0.9787234,
+      "confused_as": {
+        "pestalotiopsis": 1
+      }
+    },
+    "pestalotiopsis": {
+      "total": 26,
+      "correct": 26,
+      "errors": 0,
+      "accuracy_recall": 1.0,
+      "precision": 0.96296296,
+      "f1": 0.98113208,
+      "confused_as": {}
+    },
+    "saludable": {
+      "total": 14,
+      "correct": 14,
+      "errors": 0,
+      "accuracy_recall": 1.0,
+      "precision": 1.0,
+      "f1": 1.0,
+      "confused_as": {}
+    },
+    "sigatoka": {
+      "total": 71,
+      "correct": 71,
+      "errors": 0,
+      "accuracy_recall": 1.0,
+      "precision": 1.0,
+      "f1": 1.0,
+      "confused_as": {}
+    }
+  },
+  "confusion_matrix": {
+    "cordana": {
+      "cordana": 23,
+      "pestalotiopsis": 1,
+      "saludable": 0,
+      "sigatoka": 0
+    },
+    "pestalotiopsis": {
+      "cordana": 0,
+      "pestalotiopsis": 26,
+      "saludable": 0,
+      "sigatoka": 0
+    },
+    "saludable": {
+      "cordana": 0,
+      "pestalotiopsis": 0,
+      "saludable": 14,
+      "sigatoka": 0
+    },
+    "sigatoka": {
+      "cordana": 0,
+      "pestalotiopsis": 0,
+      "saludable": 0,
+      "sigatoka": 71
+    }
+  },
+  "warning": "Baseline de investigación. El umbral de confianza es candidato y debe calibrarse antes de integrarlo. No sustituye un diagnóstico profesional."
+}

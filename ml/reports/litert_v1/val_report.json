@@ -1,0 +1,68 @@
+{
+  "model": "assets/models/agrovida_banano_v1.tflite",
+  "dataset": "ml/data/dataset_v1",
+  "split": "val",
+  "classes": [
+    "cordana",
+    "saludable",
+    "sigatoka"
+  ],
+  "total": 239,
+  "correct": 234,
+  "errors": 5,
+  "accuracy": 0.9790795,
+  "macro_f1": 0.9823138,
+  "candidate_low_confidence_threshold": 0.7,
+  "below_candidate_threshold": 3,
+  "per_class": {
+    "cordana": {
+      "total": 90,
+      "correct": 87,
+      "errors": 3,
+      "accuracy_recall": 0.96666667,
+      "precision": 0.97752809,
+      "f1": 0.97206704,
+      "confused_as": {
+        "sigatoka": 3
+      }
+    },
+    "saludable": {
+      "total": 50,
+      "correct": 50,
+      "errors": 0,
+      "accuracy_recall": 1.0,
+      "precision": 1.0,
+      "f1": 1.0,
+      "confused_as": {}
+    },
+    "sigatoka": {
+      "total": 99,
+      "correct": 97,
+      "errors": 2,
+      "accuracy_recall": 0.97979798,
+      "precision": 0.97,
+      "f1": 0.97487437,
+      "confused_as": {
+        "cordana": 2
+      }
+    }
+  },
+  "confusion_matrix": {
+    "cordana": {
+      "cordana": 87,
+      "saludable": 0,
+      "sigatoka": 3
+    },
+    "saludable": {
+      "cordana": 0,
+      "saludable": 50,
+      "sigatoka": 0
+    },
+    "sigatoka": {
+      "cordana": 2,
+      "saludable": 0,
+      "sigatoka": 97
+    }
+  },
+  "warning": "Baseline de investigación. El umbral de confianza es candidato y debe calibrarse antes de integrarlo. No sustituye un diagnóstico profesional."
+}

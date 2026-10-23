@@ -30,6 +30,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--imgsz", type=int, default=224)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default="auto")
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path("ml/models/agrovida_banano_yolov8n_cls_v1.pt"),
+    )
     return parser.parse_args()
 
 
@@ -99,9 +104,8 @@ def main() -> None:
         plots=True,
     )
 
-    models_dir = Path("ml/models").resolve()
-    models_dir.mkdir(parents=True, exist_ok=True)
-    final_model = models_dir / "agrovida_banano_yolov8n_cls_v1.pt"
+    final_model = args.output.resolve()
+    final_model.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(best_model_path, final_model)
 
     summary = {

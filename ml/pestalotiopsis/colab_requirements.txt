@@ -1,0 +1,4 @@
+ultralytics==8.4.160
+PyYAML>=6.0,<7
+matplotlib>=3.8,<4
+Pillow>=10,<13
