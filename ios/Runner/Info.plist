@@ -10,6 +10,14 @@
 	<string>AgroVida</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>AgroVida usa tu ubicación mientras la aplicación está abierta para ubicarte en el mapa y registrar terrenos.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>AgroVida usa Bluetooth para encontrar el teléfono de tu contacto y entregar mensajes sin internet.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>AgroVida usa la red local para intercambiar mensajes con tu contacto cercano.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_8FD5B80A6A0A._tcp</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>AgroVida usa la cámara para capturar fotografías de diagnóstico y evidencias de actividades en el terreno.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
