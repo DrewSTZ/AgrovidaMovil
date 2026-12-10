@@ -15,7 +15,7 @@ class AgrovidaDatabase {
     final databasePath = join(await getDatabasesPath(), 'agrovida.db');
     final database = await openDatabase(
       databasePath,
-      version: 9,
+      version: 13,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -77,6 +77,29 @@ class AgrovidaDatabase {
         if (oldVersion < 9) {
           await _createTerrenoWorkerIndexes(db);
         }
+        if (oldVersion < 10) {
+          await db.execute(
+            'ALTER TABLE terrenos ADD COLUMN asignacion_vigente INTEGER NOT NULL DEFAULT 1',
+          );
+        }
+        if (oldVersion < 11) {
+          await db.execute(
+            'ALTER TABLE terrenos ADD COLUMN trabajadores_asignados_json TEXT',
+          );
+          await db.execute(
+            'ALTER TABLE terrenos ADD COLUMN acceso_administrativo INTEGER',
+          );
+        }
+        if (oldVersion < 12) {
+          await db.execute(
+            'ALTER TABLE terrenos ADD COLUMN creador_parcela_json TEXT',
+          );
+        }
+        if (oldVersion < 13) {
+          await db.execute(
+            'ALTER TABLE terrenos ADD COLUMN tiene_ciclo_activo INTEGER',
+          );
+        }
       },
     );
     _database = database;
@@ -89,6 +112,11 @@ class AgrovidaDatabase {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         parcela_public_id TEXT NOT NULL DEFAULT '',
         trabajador_public_id TEXT NOT NULL DEFAULT '',
+        asignacion_vigente INTEGER NOT NULL DEFAULT 1,
+        trabajadores_asignados_json TEXT,
+        creador_parcela_json TEXT,
+        acceso_administrativo INTEGER,
+        tiene_ciclo_activo INTEGER,
         nombre TEXT NOT NULL,
         propietario TEXT NOT NULL,
         finca_nombre TEXT NOT NULL DEFAULT '',

@@ -17,7 +17,10 @@ class _DiagnosisProgress extends StatelessWidget {
             for (var index = 0; index < labels.length; index++) ...[
               Expanded(
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
+                  duration: AgroVidaMotion.duration(
+                    context,
+                    AgroVidaMotion.state,
+                  ),
                   height: 4,
                   decoration: BoxDecoration(
                     color: currentStep >= index + 1

@@ -56,13 +56,17 @@ class _AppEntryState extends State<_AppEntry> {
     _ownsAuthRepository = widget.authRepository == null;
     _authRepository = widget.authRepository ?? HttpAuthRepository();
     _ownsParcelaRepository = widget.parcelaRepository == null;
-    _parcelaRepository = widget.parcelaRepository ?? HttpParcelaRepository();
+    _parcelaRepository =
+        widget.parcelaRepository ??
+        HttpParcelaRepository(sesionActual: () => _authenticatedUser);
     _ownsActividadApiRepository = widget.actividadApiRepository == null;
     _actividadApiRepository =
-        widget.actividadApiRepository ?? HttpActividadApiRepository();
+        widget.actividadApiRepository ??
+        HttpActividadApiRepository(sesionActual: () => _authenticatedUser);
     _ownsDiagnosticoApiRepository = widget.diagnosticoApiRepository == null;
     _diagnosticoApiRepository =
-        widget.diagnosticoApiRepository ?? HttpDiagnosticoApiRepository();
+        widget.diagnosticoApiRepository ??
+        HttpDiagnosticoApiRepository(sesionActual: () => _authenticatedUser);
     _sessionRepository = widget.sessionRepository ?? SecureSessionRepository();
     _restoreSession();
   }

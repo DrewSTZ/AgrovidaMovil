@@ -6,6 +6,7 @@ class _DiagnosisSaveCard extends StatelessWidget {
     required this.isUploading,
     required this.uploadSucceeded,
     required this.message,
+    required this.guardadoLocal,
     required this.onSave,
   });
 
@@ -13,6 +14,7 @@ class _DiagnosisSaveCard extends StatelessWidget {
   final bool isUploading;
   final bool uploadSucceeded;
   final String? message;
+  final bool guardadoLocal;
   final VoidCallback onSave;
 
   @override
@@ -153,7 +155,9 @@ class _DiagnosisSaveCard extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Text(
-            'Al guardar, la fotografía y el resultado se enviarán al servidor.',
+            guardadoLocal
+                ? 'La foto y el resultado quedan en este teléfono. AgroVida los sincroniza cuando vuelve la conexión.'
+                : 'Al guardar, la fotografía y el resultado se enviarán al servidor.',
             style: TextStyle(
               color: colors.onSurfaceVariant,
               fontSize: 11.5,

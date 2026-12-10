@@ -4,6 +4,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('guarda un borrador con contorno y propietario pendiente', (
+    tester,
+  ) async {
+    TerrenoFormResult? borrador;
+    await _openForm(
+      tester,
+      owners: [],
+      onSaved: (_) {},
+      guardarBorrador: (formulario) async => borrador = formulario,
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Nombre del terreno'),
+      'Parcela de campo',
+    );
+    await tester.tap(find.text('Guardar borrador'));
+    await tester.pumpAndSettle();
+    expect(borrador?.esBorrador, isTrue);
+    expect(borrador?.terreno.nombre, 'Parcela de campo');
+    expect(borrador?.terreno.propietario, '');
+    expect(borrador?.terreno.limite, _boundary);
+    expect(find.text('Nuevo terreno'), findsNothing);
+  });
+
   testWidgets('elige un propietario existente sin duplicar nombres', (
     tester,
   ) async {
@@ -106,6 +129,7 @@ const _boundary = [
 Future<void> _openForm(
   WidgetTester tester, {
   Terreno? original,
+  GuardarBorradorTerreno? guardarBorrador,
   required List<String> owners,
   required ValueChanged<Terreno?> onSaved,
 }) async {
@@ -118,16 +142,16 @@ Future<void> _openForm(
         builder: (context) => Scaffold(
           body: TextButton(
             onPressed: () async {
-              onSaved(
-                await showTerrenoFormDialog(
-                  context,
-                  terreno: original,
-                  latitud: 14.6,
-                  longitud: -90.5,
-                  limite: _boundary,
-                  propietariosExistentes: owners,
-                ),
+              final result = await showTerrenoFormDialog(
+                context,
+                terreno: original,
+                latitud: 14.6,
+                longitud: -90.5,
+                limite: _boundary,
+                propietariosExistentes: owners,
+                guardarBorrador: guardarBorrador,
               );
+              onSaved(result?.terreno);
             },
             child: const Text('Abrir formulario'),
           ),

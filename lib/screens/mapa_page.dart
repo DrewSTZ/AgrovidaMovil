@@ -7,20 +7,27 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../data/actividad_repository.dart';
 import '../data/auth_repository.dart';
 import '../models/terreno.dart';
+import '../models/trabajador_asignable.dart';
 import '../state/terreno_creation.dart';
 import '../state/terreno_store.dart';
+import '../theme/agrovida_motion.dart';
+import '../theme/agrovida_theme.dart';
+import '../widgets/agrovida_badge.dart';
+import '../widgets/app_section_header.dart';
 import '../widgets/lote_editor_panel.dart';
 import '../widgets/mapa_referencias_satelitales.dart';
+import '../widgets/parcel_shape_thumbnail.dart';
 import '../widgets/terreno_form_dialog.dart';
+import 'mapa/mapa_base_local.dart';
 import 'terreno_detalle_page.dart';
 
 part 'mapa/mapa_selection.dart';
 part 'mapa/mapa_panels.dart';
 part 'mapa/mapa_controls.dart';
 part 'mapa/mapa_actions.dart';
+part 'mapa/mapa_capas.dart';
 
 enum _MapScope { mias, todas }
 
@@ -31,9 +38,12 @@ class MapaPage extends StatefulWidget {
     this.terrenoInicial,
     this.tileProviderFactory,
     this.onCreateTerreno,
+    this.guardarBorrador,
+    this.cargarAsignables,
+    this.onAgregarPersonal,
     this.onUpdateTerreno,
     this.authenticatedUser,
-    this.actividadApiRepository,
+    this.onOpenActivities,
     this.onOpenTerrains,
     this.iniciarDelimitacion = false,
   });
@@ -44,9 +54,12 @@ class MapaPage extends StatefulWidget {
   // La fábrica también permite comprobar el mapa sin peticiones de red.
   final TileProvider Function()? tileProviderFactory;
   final TerrenoCreator? onCreateTerreno;
+  final GuardarBorradorTerreno? guardarBorrador;
+  final CargarTrabajadoresAsignables? cargarAsignables;
+  final AgregarPersonalTerreno? onAgregarPersonal;
   final TerrenoUpdater? onUpdateTerreno;
   final AuthenticatedUser? authenticatedUser;
-  final ActividadApiRepository? actividadApiRepository;
+  final ValueChanged<Terreno>? onOpenActivities;
   final VoidCallback? onOpenTerrains;
   final bool iniciarDelimitacion;
 
@@ -56,13 +69,7 @@ class MapaPage extends StatefulWidget {
 
 class _MapaPageState extends State<MapaPage> {
   static const _guatemala = LatLng(14.6349, -90.5069);
-  static const _urlMapaEstandar =
-      'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-  static const _urlMapaSatelital =
-      'https://services.arcgisonline.com/ArcGIS/rest/services/'
-      'World_Imagery/MapServer/tile/{z}/{y}/{x}';
   static const _zoomMaximo = 19.0;
-  static const _zoomNativoMapaEstandar = 19;
 
   // En varias zonas rurales Esri deja de tener imágenes antes del nivel 19.
   // Reutilizar el nivel 18 evita solicitar los mosaicos grises de error.
@@ -75,40 +82,97 @@ class _MapaPageState extends State<MapaPage> {
   final _mapController = MapController();
   final _reinicioTiles = StreamController<void>.broadcast();
   final List<LatLng> _bordeBorrador = [];
-  late final TileProvider _tileProvider;
+  late final LatLng _centroInicial;
+  late LatLng _centroMapa;
+  MapaBaseLocal? _mapaLocal;
+  bool _cargandoMapaLocal = false;
   Timer? _temporizadorErrorMapa;
   LatLng? _ubicacionActual;
   double? _precisionUbicacionMetros;
   Terreno? _terrenoSeleccionado;
   bool _dibujandoBorde = false;
-  _MapScope _mapScope = _MapScope.mias;
+  bool _guardandoBorde = false;
+  _MapScope _mapScope = _MapScope.todas;
   bool _sateliteActivo = false;
   bool _mostrarErrorMapa = false;
   bool _actualizacionErrorPendiente = false;
   int _erroresDeTiles = 0;
 
+  bool get _puedeAdministrar =>
+      widget.authenticatedUser?.puedeAdministrarTerrenos ?? false;
+  bool get _hayCoberturaLocal => _mapaLocal?.cubre(_centroMapa) ?? false;
+  bool get _usarMapaLocal => !_sateliteActivo && _hayCoberturaLocal;
+
   @override
   void initState() {
     super.initState();
     _terrenoSeleccionado = widget.terrenoInicial;
-    _dibujandoBorde = widget.iniciarDelimitacion;
-    if (widget.terrenoInicial != null &&
-        !_esTerrenoPropio(widget.terrenoInicial!)) {
-      _mapScope = _MapScope.todas;
+    _dibujandoBorde = _puedeAdministrar && widget.iniciarDelimitacion;
+    final terreno = widget.terrenoInicial;
+    _centroInicial = terreno == null
+        ? _guatemala
+        : LatLng(terreno.latitud, terreno.longitud);
+    _centroMapa = _centroInicial;
+    if (widget.tileProviderFactory == null) {
+      _cargandoMapaLocal = true;
+      unawaited(_prepararMapaLocal());
     }
-    _tileProvider =
-        widget.tileProviderFactory?.call() ??
-        NetworkTileProvider(
-          cachingProvider: BuiltInMapCachingProvider.getOrCreateInstance(
-            maxCacheSize: 300 * 1024 * 1024,
-          ),
-        );
+  }
+
+  Future<void> _prepararMapaLocal() async {
+    try {
+      final mapa = await MapaBaseLocal.cargar();
+      if (!mounted) {
+        mapa.dispose();
+        return;
+      }
+      setState(() {
+        _mapaLocal = mapa;
+        _cargandoMapaLocal = false;
+      });
+    } catch (error) {
+      debugPrint('No se pudo abrir el mapa local: $error');
+      if (mounted) setState(() => _cargandoMapaLocal = false);
+    }
+  }
+
+  void _actualizarCentroMapa(MapCamera camera, bool _) {
+    final usabaMapaLocal = _usarMapaLocal;
+    _centroMapa = camera.center;
+    if (usabaMapaLocal == _usarMapaLocal) return;
+
+    // El primer ajuste de cámara puede ocurrir durante el montaje del mapa.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _temporizadorErrorMapa?.cancel();
+      setState(() {
+        _erroresDeTiles = 0;
+        _mostrarErrorMapa = false;
+      });
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  @override
+  void didUpdateWidget(covariant MapaPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final cambioTrabajador =
+        oldWidget.authenticatedUser?.workerPublicId !=
+            widget.authenticatedUser?.workerPublicId ||
+        oldWidget.authenticatedUser?.esAdministrador !=
+            widget.authenticatedUser?.esAdministrador;
+    if (cambioTrabajador) _terrenoSeleccionado = null;
+    if (cambioTrabajador || !_puedeAdministrar) {
+      _dibujandoBorde = false;
+      _bordeBorrador.clear();
+    }
   }
 
   @override
   void dispose() {
     _temporizadorErrorMapa?.cancel();
     _reinicioTiles.close();
+    _mapaLocal?.dispose();
     _mapController.dispose();
     super.dispose();
   }
@@ -121,7 +185,16 @@ class _MapaPageState extends State<MapaPage> {
         animation: widget.terrenoStore,
         builder: (context, _) {
           final terrenos = widget.terrenoStore.terrenos;
-          final terrenosVisibles = _mapScope == _MapScope.mias
+          final terrenosVisibles = !_puedeAdministrar
+              ? terrenos
+                    .where(
+                      (terreno) => terreno.visiblePara(
+                        widget.authenticatedUser?.workerPublicId ?? '',
+                        esAdministrador: false,
+                      ),
+                    )
+                    .toList(growable: false)
+              : _mapScope == _MapScope.mias
               ? terrenos.where(_esTerrenoPropio).toList(growable: false)
               : terrenos;
           final terrenoSeleccionado = _terrenoVigente(terrenosVisibles);
@@ -133,18 +206,14 @@ class _MapaPageState extends State<MapaPage> {
                   child: FlutterMap(
                     mapController: _mapController,
                     options: MapOptions(
-                      initialCenter: widget.terrenoInicial == null
-                          ? _guatemala
-                          : LatLng(
-                              widget.terrenoInicial!.latitud,
-                              widget.terrenoInicial!.longitud,
-                            ),
+                      initialCenter: _centroInicial,
                       initialZoom: widget.terrenoInicial == null ? 7 : 16,
                       initialCameraFit: _ajusteInicialDelTerreno(),
                       minZoom: 5,
                       maxZoom: _sateliteActivo
                           ? _zoomNativoMapaSatelital.toDouble()
                           : _zoomMaximo,
+                      onPositionChanged: _actualizarCentroMapa,
                       onTap: (_, point) {
                         if (_dibujandoBorde) {
                           _agregarPuntoAlBorde(point);
@@ -154,33 +223,11 @@ class _MapaPageState extends State<MapaPage> {
                       },
                     ),
                     children: [
-                      TileLayer(
-                        key: const ValueKey('mapa-base'),
-                        urlTemplate: _sateliteActivo
-                            ? _urlMapaSatelital
-                            : _urlMapaEstandar,
-                        userAgentPackageName: 'com.agrovida.agrovida_movil',
-                        tileProvider: _tileProvider,
-                        maxNativeZoom: _sateliteActivo
-                            ? _zoomNativoMapaSatelital
-                            : _zoomNativoMapaEstandar,
-                        maxZoom: _sateliteActivo
-                            ? _zoomNativoMapaSatelital.toDouble()
-                            : _zoomMaximo,
-                        panBuffer: 1,
-                        keepBuffer: 3,
-                        tileDisplay: const TileDisplay.fadeIn(
-                          duration: Duration(milliseconds: 140),
-                          reloadStartOpacity: 0.35,
-                        ),
-                        evictErrorTileStrategy:
-                            EvictErrorTileStrategy.notVisibleRespectMargin,
-                        reset: _reinicioTiles.stream,
-                        errorTileCallback: _registrarErrorDeTile,
-                      ),
-                      if (_sateliteActivo)
-                        MapaReferenciasSatelitales(
-                          maxNativeZoom: _zoomNativoMapaSatelital,
+                      if (_usarMapaLocal)
+                        _mapaLocal!.capa()
+                      else if (!_cargandoMapaLocal || _sateliteActivo)
+                        _MapaBaseEnLinea(
+                          satelite: _sateliteActivo,
                           reset: _reinicioTiles.stream,
                           onTileError: _registrarErrorDeTile,
                           tileProviderFactory: widget.tileProviderFactory,
@@ -270,34 +317,17 @@ class _MapaPageState extends State<MapaPage> {
                           ),
                         ),
                       ),
-                      RichAttributionWidget(
-                        alignment: AttributionAlignment.bottomLeft,
-                        attributions: [
-                          TextSourceAttribution(
-                            _sateliteActivo
-                                ? 'Imagery © Esri'
-                                : 'OpenStreetMap contributors',
-                            onTap: () => launchUrl(
-                              Uri.parse(
-                                _sateliteActivo
-                                    ? 'https://www.esri.com/en-us/legal/terms/full-master-agreement'
-                                    : 'https://www.openstreetmap.org/copyright',
-                              ),
-                            ),
+                      if (_usarMapaLocal)
+                        SimpleAttributionWidget(
+                          alignment: Alignment.bottomLeft,
+                          source: const Text(
+                            'OpenStreetMap contributors · Protomaps',
+                            style: TextStyle(fontSize: 10),
                           ),
-                          if (_sateliteActivo)
-                            TextSourceAttribution(
-                              'Límites y vías: Esri, HERE, Garmin, '
-                              '© OpenStreetMap contributors y comunidad GIS',
-                              onTap: () => launchUrl(
-                                Uri.parse(
-                                  'https://www.arcgis.com/home/item.html'
-                                  '?id=716b600dbbac433faa4bec9220c76b3a',
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+                          onTap: _abrirAtribucionOpenStreetMap,
+                        )
+                      else if (!_cargandoMapaLocal || _sateliteActivo)
+                        _atribucionMapaEnLinea(_sateliteActivo),
                     ],
                   ),
                 ),
@@ -309,17 +339,18 @@ class _MapaPageState extends State<MapaPage> {
                   right: 76,
                   child: _buildMapErrorBanner(context),
                 ),
-              Positioned(
-                top: 14,
-                left: 14,
-                right: 78,
-                child: _dibujandoBorde
-                    ? _buildMapHeader(context, terrenosVisibles.length)
-                    : Align(
-                        alignment: Alignment.centerLeft,
-                        child: _buildMapScopeFilter(context),
-                      ),
-              ),
+              if (_dibujandoBorde || _puedeAdministrar)
+                Positioned(
+                  top: 14,
+                  left: 14,
+                  right: 78,
+                  child: _dibujandoBorde
+                      ? _buildMapHeader(context, terrenosVisibles.length)
+                      : Align(
+                          alignment: Alignment.centerLeft,
+                          child: _buildMapScopeFilter(context),
+                        ),
+                ),
               Positioned(top: 14, right: 14, child: _buildToolRail(context)),
             ],
           );

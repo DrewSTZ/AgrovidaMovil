@@ -41,8 +41,13 @@ dependencies:
   path_provider: ^2.1.6
   http: ^1.6.0
   flutter_secure_storage: ^10.3.1
+  uuid: ^4.6.0
+  crypto: ^3.0.7
   image: ^4.10.1
   tflite_flutter: ^0.12.1
+  cryptography: 2.9.0
+  flutter_map_vector_tiles: 2.12.0
+  pmtiles: 2.2.0
 
 dev_dependencies:
   flutter_test:
@@ -70,8 +75,23 @@ flutter:
 
   assets:
     - assets/branding/agrovida_logo.png
+    - assets/fonts/Geist-OFL.txt
+    - assets/fonts/SourceSans3-OFL.txt
+    - assets/fonts/SourceCodePro-OFL.txt
+    - assets/mapas/guatemala.pmtiles
     - assets/models/agrovida_banano_v2.tflite
     - assets/models/agrovida_banana_leaf_gate_v1.tflite
+
+  fonts:
+    - family: Geist
+      fonts:
+        - asset: assets/fonts/Geist.ttf
+    - family: Source Sans 3
+      fonts:
+        - asset: assets/fonts/SourceSans3.ttf
+    - family: Source Code Pro
+      fonts:
+        - asset: assets/fonts/SourceCodePro.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

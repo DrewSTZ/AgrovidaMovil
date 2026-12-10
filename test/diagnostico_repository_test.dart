@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:agrovida_movil/data/auth_repository.dart';
 import 'package:agrovida_movil/data/diagnostico_repository.dart';
 import 'package:agrovida_movil/models/banana_diagnosis.dart';
 import 'package:agrovida_movil/models/banana_leaf_validation.dart';
@@ -18,46 +19,61 @@ void main() {
       final image = File('${temporaryDirectory.path}/hoja.jpg');
       await image.writeAsBytes(const [0xFF, 0xD8, 0xFF, 0xD9]);
       final client = _InspectingClient();
-      final repository = HttpDiagnosticoApiRepository(client: client);
+      const usuario = AuthenticatedUser(
+        workerPublicId: 'trabajador-uuid',
+        accessToken: 'token-diagnostico',
+        username: 'usuario',
+        email: '',
+        names: 'Ana',
+        lastNames: '',
+        role: 'Trabajador',
+      );
+      AuthenticatedUser? sesion = usuario;
+      final repository = HttpDiagnosticoApiRepository(
+        client: client,
+        sesionActual: () => sesion,
+      );
       final capturedAt = DateTime.parse('2026-10-17T10:30:00-06:00');
 
-      final result = await repository.crear(
-        DiagnosticoUpload(
-          workerPublicId: 'trabajador-uuid',
-          parcelaPublicId: 'parcela-uuid',
-          imagePath: image.path,
-          imageName: 'hoja.jpg',
-          origin: 'CAMARA',
-          capturedAt: capturedAt,
-          diagnosis: const BananaDiagnosisResult(
-            label: BananaDiagnosisLabel.sigatoka,
-            predictedLabel: BananaDiagnosisLabel.sigatoka,
-            confidence: 0.957,
-            probabilities: {
-              BananaDiagnosisLabel.cordana: 0.039,
-              BananaDiagnosisLabel.pestalotiopsis: 0,
-              BananaDiagnosisLabel.sigatoka: 0.957,
-              BananaDiagnosisLabel.saludable: 0.004,
-            },
-            modelVersion: 'agrovida-banano-yolov8n-cls-v1',
-            elapsed: Duration(milliseconds: 185),
-          ),
-          leafValidation: const BananaLeafValidationResult(
-            isBananaLeaf: true,
-            bananaProbability: 0.962,
-            invalidProbability: 0.038,
-            threshold: 0.90,
-            modelVersion: 'agrovida-banana-leaf-gate-v1',
-            elapsed: Duration(milliseconds: 90),
-          ),
-          confidenceThreshold: 0.95,
+      final upload = DiagnosticoUpload(
+        workerPublicId: 'trabajador-uuid',
+        parcelaPublicId: 'parcela-uuid',
+        imagePath: image.path,
+        imageName: 'hoja.jpg',
+        origin: 'CAMARA',
+        capturedAt: capturedAt,
+        diagnosis: const BananaDiagnosisResult(
+          label: BananaDiagnosisLabel.sigatoka,
+          predictedLabel: BananaDiagnosisLabel.sigatoka,
+          confidence: 0.957,
+          probabilities: {
+            BananaDiagnosisLabel.cordana: 0.039,
+            BananaDiagnosisLabel.pestalotiopsis: 0,
+            BananaDiagnosisLabel.sigatoka: 0.957,
+            BananaDiagnosisLabel.saludable: 0.004,
+          },
+          modelVersion: 'agrovida-banano-yolov8n-cls-v1',
+          elapsed: Duration(milliseconds: 185),
         ),
+        leafValidation: const BananaLeafValidationResult(
+          isBananaLeaf: true,
+          bananaProbability: 0.962,
+          invalidProbability: 0.038,
+          threshold: 0.90,
+          modelVersion: 'agrovida-banana-leaf-gate-v1',
+          elapsed: Duration(milliseconds: 90),
+        ),
+        confidenceThreshold: 0.95,
+        clientPublicId: '8ba038fa-316b-4d7f-85b4-bc5c515ea54a',
       );
+      final result = await repository.crear(upload);
 
       expect(result.isSuccess, isTrue);
       expect(result.fotoPublicId, 'foto-uuid');
       expect(result.diagnosticoPublicId, 'diagnostico-uuid');
       final request = client.request;
+      expect(request.headers['authorization'], 'Bearer ${usuario.accessToken}');
+      expect(request.headers['idempotency-key'], upload.clientPublicId);
       expect(request.method, 'POST');
       expect(
         request.url.toString(),
@@ -97,6 +113,18 @@ void main() {
         'sigatoka': 0.957,
         'saludable': 0.004,
       });
+
+      client.estado = 401;
+      final vencida = await repository.crear(upload);
+      expect(vencida.isSuccess, isFalse);
+      expect(vencida.reintentable, isTrue);
+      expect(vencida.confirmacionPendiente, isFalse);
+      expect(client.request.headers['idempotency-key'], upload.clientPublicId);
+      sesion = null;
+      final anterior = await repository.crear(upload);
+      expect(anterior.isSuccess, isFalse);
+      expect(anterior.reintentable, isTrue);
+      expect(client.requestCount, 2);
     },
   );
 
@@ -144,6 +172,7 @@ void main() {
 class _InspectingClient extends http.BaseClient {
   late http.MultipartRequest request;
   int requestCount = 0;
+  int estado = 201;
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
@@ -159,7 +188,7 @@ class _InspectingClient extends http.BaseClient {
     });
     return http.StreamedResponse(
       Stream.value(utf8.encode(body)),
-      201,
+      estado,
       headers: {'content-type': 'application/json; charset=utf-8'},
     );
   }

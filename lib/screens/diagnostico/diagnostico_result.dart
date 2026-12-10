@@ -1,9 +1,10 @@
 part of '../diagnostico_page.dart';
 
 class _DiagnosisResultCard extends StatelessWidget {
-  const _DiagnosisResultCard({required this.result});
+  const _DiagnosisResultCard({required this.result, this.isFallback = false});
 
   final BananaDiagnosisResult result;
+  final bool isFallback;
 
   @override
   Widget build(BuildContext context) {
@@ -25,63 +26,51 @@ class _DiagnosisResultCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: colors.surface,
             border: Border.all(color: colors.outlineVariant),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AgroVidaTheme.cardRadius),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: tone.withValues(alpha: 0.11),
-                      borderRadius: BorderRadius.circular(7),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          isInconclusive
-                              ? Icons.help_outline_rounded
-                              : isHealthy
-                              ? Icons.check_circle_outline_rounded
-                              : Icons.warning_amber_rounded,
-                          color: tone,
-                          size: 15,
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          isInconclusive
-                              ? 'No concluyente'
-                              : isHealthy
-                              ? 'Sin alerta'
-                              : 'Requiere atención',
-                          style: TextStyle(
-                            color: tone,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: AgroVidaBadge(
+                        label: isFallback
+                            ? 'Revisión necesaria'
+                            : isInconclusive
+                            ? 'No concluyente'
+                            : isHealthy
+                            ? 'Sin alerta'
+                            : 'Requiere atención',
+                        icon: isInconclusive
+                            ? Icons.help_outline_rounded
+                            : isHealthy
+                            ? Icons.check_circle_outline_rounded
+                            : Icons.warning_amber_rounded,
+                        tone: isInconclusive || isFallback
+                            ? AgroVidaBadgeTone.warning
+                            : isHealthy
+                            ? AgroVidaBadgeTone.success
+                            : AgroVidaBadgeTone.error,
+                      ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   Text(
                     '${(confidence * 100).toStringAsFixed(1)}%',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontFamily: AgroVidaTheme.codeFont,
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 10),
               Text(
-                result.title,
+                isFallback
+                    ? 'Coincidencia orientativa: ${_label(result.predictedLabel)}'
+                    : result.title,
                 style: const TextStyle(
                   fontSize: 19,
                   fontWeight: FontWeight.w900,
@@ -91,16 +80,30 @@ class _DiagnosisResultCard extends StatelessWidget {
               const SizedBox(height: 7),
               ClipRRect(
                 borderRadius: BorderRadius.circular(20),
-                child: LinearProgressIndicator(
-                  value: confidence,
-                  minHeight: 8,
-                  color: tone,
-                  backgroundColor: tone.withValues(alpha: 0.12),
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: confidence),
+                  duration: AgroVidaMotion.duration(
+                    context,
+                    AgroVidaMotion.enter,
+                  ),
+                  curve: AgroVidaMotion.curve,
+                  builder: (context, value, _) => LinearProgressIndicator(
+                    value: value,
+                    minHeight: 8,
+                    color: tone,
+                    backgroundColor: tone.withValues(alpha: 0.12),
+                    semanticsLabel: 'Confianza',
+                    semanticsValue: '${(confidence * 100).round()} %',
+                  ),
                 ),
               ),
               const SizedBox(height: 10),
               Text(
-                result.description,
+                isFallback
+                    ? 'La validación automática no confirmó la hoja de banano. '
+                          'Esta coincidencia se muestra como apoyo y necesita '
+                          'revisión en campo antes de considerarse un diagnóstico.'
+                    : result.description,
                 style: TextStyle(
                   color: colors.onSurfaceVariant,
                   fontSize: 12.5,
@@ -141,7 +144,9 @@ class _DiagnosisResultCard extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  _recommendation(result.label),
+                  isFallback
+                      ? 'Confirma la especie y toma otra fotografía más cercana antes de aplicar un tratamiento.'
+                      : _recommendation(result.label),
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
@@ -149,12 +154,13 @@ class _DiagnosisResultCard extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        Container(
-          decoration: BoxDecoration(
-            color: colors.surface,
-            border: Border.all(color: colors.outlineVariant),
+        Material(
+          color: colors.surface,
+          shape: RoundedRectangleBorder(
+            side: BorderSide(color: colors.outlineVariant),
             borderRadius: BorderRadius.circular(14),
           ),
+          clipBehavior: Clip.antiAlias,
           child: ExpansionTile(
             tilePadding: const EdgeInsets.symmetric(horizontal: 14),
             childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
@@ -226,6 +232,14 @@ class _DiagnosisResultCard extends StatelessWidget {
       ],
     );
   }
+
+  String _label(BananaDiagnosisLabel label) => switch (label) {
+    BananaDiagnosisLabel.cordana => 'Cordana',
+    BananaDiagnosisLabel.pestalotiopsis => 'Pestalotiopsis',
+    BananaDiagnosisLabel.saludable => 'hoja saludable',
+    BananaDiagnosisLabel.sigatoka => 'Sigatoka',
+    BananaDiagnosisLabel.noConcluyente => 'sin coincidencia clara',
+  };
 
   String _recommendation(BananaDiagnosisLabel label) => switch (label) {
     BananaDiagnosisLabel.saludable =>

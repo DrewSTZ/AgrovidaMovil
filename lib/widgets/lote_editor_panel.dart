@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../theme/agrovida_motion.dart';
+import '../theme/agrovida_theme.dart';
+
 /// Resumen del dibujo. Las medidas son orientativas, no catastrales.
 class LoteEditorPanel extends StatelessWidget {
   const LoteEditorPanel({
@@ -27,7 +30,7 @@ class LoteEditorPanel extends StatelessWidget {
       color: colors.surface,
       elevation: 8,
       shadowColor: Colors.black26,
-      borderRadius: BorderRadius.circular(22),
+      borderRadius: BorderRadius.circular(AgroVidaTheme.largeRadius),
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 12, 14),
@@ -122,12 +125,15 @@ class _Measure extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          value,
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.primary,
-            fontWeight: FontWeight.w800,
-            fontSize: 17,
+        AnimatedSwitcher(
+          duration: AgroVidaMotion.duration(context, AgroVidaMotion.state),
+          child: Text(
+            value,
+            key: ValueKey(value),
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: Theme.of(context).colorScheme.primary,
+              fontFamily: AgroVidaTheme.codeFont,
+            ),
           ),
         ),
         Text(label, style: const TextStyle(fontSize: 11)),

@@ -1,17 +1,75 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:agrovida_movil/data/auth_repository.dart';
 import 'package:agrovida_movil/data/terreno_repository.dart';
 import 'package:agrovida_movil/models/terreno.dart';
+import 'package:agrovida_movil/models/trabajador_asignable.dart';
+import 'package:agrovida_movil/screens/mapa/mapa_base_local.dart';
 import 'package:agrovida_movil/screens/mapa_page.dart';
+import 'package:agrovida_movil/state/terreno_creation.dart';
 import 'package:agrovida_movil/state/terreno_store.dart';
 import 'package:agrovida_movil/widgets/lote_editor_panel.dart';
 import 'package:agrovida_movil/widgets/mapa_referencias_satelitales.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_map_vector_tiles/flutter_map_vector_tiles.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('abre el mapa incluido sin solicitar teselas de internet', (
+    tester,
+  ) async {
+    final store = TerrenoStore(MapTestRepository());
+    addTearDown(store.dispose);
+
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: MapaPage(terrenoStore: store)),
+        ),
+      );
+      final capa = find.byType(VectorTileLayer);
+      for (
+        var intento = 0;
+        intento < 100 && capa.evaluate().isEmpty;
+        intento++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await tester.pump();
+      }
+
+      expect(capa, findsOneWidget);
+      expect(find.byType(TileLayer), findsNothing);
+      expect(find.byType(PolygonLayer), findsOneWidget);
+      expect(find.textContaining('OpenStreetMap contributors'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
+
+  testWidgets('el mapa incluido sirve caminos de la capital y la costa', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final mapa = await MapaBaseLocal.cargar();
+      addTearDown(mapa.dispose);
+
+      for (final tile in [
+        const TileKey(13, 2036, 3759),
+        const TileKey(13, 2024, 3776),
+      ]) {
+        final respuesta = await mapa.load(tile);
+        expect(respuesta, isA<TileResponseData>());
+        final datos = gzip.decode((respuesta as TileResponseData).bytes);
+        expect(latin1.decode(datos), contains('roads'));
+      }
+      expect(
+        await mapa.load(const TileKey(13, 0, 0)),
+        isA<TileResponseNotFound>(),
+      );
+    });
+  });
+
   testWidgets(
     'dibuja, deshace, guarda y conserva la identidad visual del mapa',
     (tester) async {
@@ -22,12 +80,39 @@ void main() {
       addTearDown(tester.view.reset);
       final store = TerrenoStore(MapTestRepository());
       addTearDown(store.dispose);
+      await store.configurarTrabajador(workerPublicId: _admin.workerPublicId);
+      List<String>? asignados;
 
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: MapaPage(
               terrenoStore: store,
+              authenticatedUser: _admin,
+              cargarAsignables: () async => const [
+                TrabajadorAsignable(
+                  publicId: 'trabajador-1',
+                  nombre: 'Carlos',
+                  correo: '',
+                  usuario: 'cgomez',
+                  rol: 'Trabajador',
+                ),
+                TrabajadorAsignable(
+                  publicId: 'supervisor-1',
+                  nombre: 'Ana',
+                  correo: 'ana@example.com',
+                  rol: 'Supervisor',
+                ),
+              ],
+              onCreateTerreno:
+                  (terreno, {required trabajadoresPublicIds}) async {
+                    asignados = trabajadoresPublicIds;
+                    await store.crear(terreno);
+                    return const TerrenoCreationResult(
+                      isSuccess: true,
+                      message: 'Parcela registrada',
+                    );
+                  },
               tileProviderFactory: MapTestTiles.new,
             ),
             bottomNavigationBar: const SafeArea(
@@ -80,12 +165,28 @@ void main() {
         find.widgetWithText(TextFormField, 'Propietario o responsable'),
         'Responsable',
       );
+      await tester.ensureVisible(find.text('Asignar parcela'));
+      await tester.tap(find.text('Asignar parcela'));
+      await tester.pumpAndSettle();
+      final buscar = find.byKey(const ValueKey('buscar-cuenta-asignable'));
+      await tester.enterText(buscar, 'cgomez');
+      await tester.pumpAndSettle();
+      expect(find.text('Ana'), findsNothing);
+      expect(find.text('cgomez\nTrabajador'), findsOneWidget);
+      await tester.tap(find.text('Carlos'));
+      await tester.enterText(buscar, 'ana');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ana'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirmar (2)'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Crear terreno'));
       await tester.pumpAndSettle();
       // Esperar a que el aviso de guardado libere los controles del mapa.
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       expect(store.terrenos.single.limite.length, 3);
+      expect(asignados, ['trabajador-1', 'supervisor-1']);
       expect(find.byType(LoteEditorPanel), findsNothing);
 
       Color savedColor() => tester
@@ -135,6 +236,7 @@ void main() {
           home: Scaffold(
             body: MapaPage(
               terrenoStore: store,
+              authenticatedUser: _admin,
               tileProviderFactory: () {
                 final provider = MapTestTiles();
                 providers.add(provider);
@@ -249,6 +351,7 @@ void main() {
       addTearDown(tester.view.reset);
       final store = TerrenoStore(MapTestRepository());
       addTearDown(store.dispose);
+      await store.configurarTrabajador(workerPublicId: 'worker-own');
       final now = DateTime(2026, 9, 26);
       await store.crear(
         Terreno(
@@ -286,6 +389,7 @@ void main() {
                 role: 'Trabajador',
               ),
               onOpenTerrains: () => openedList = true,
+              iniciarDelimitacion: true,
               tileProviderFactory: MapTestTiles.new,
             ),
           ),
@@ -293,18 +397,15 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('1 terrenos visibles'), findsOneWidget);
-      expect(find.textContaining('1 tuyos'), findsOneWidget);
+      expect(find.text('Parcelas asignadas a tu cuenta'), findsOneWidget);
+      expect(find.text('Delimitar área'), findsNothing);
+      expect(find.byType(LoteEditorPanel), findsNothing);
+      expect(find.text('Todas'), findsNothing);
+      expect(find.bySemanticsLabel('Terreno Lote compartido'), findsNothing);
       await tester.tap(find.text('Ver lista'));
       expect(openedList, isTrue);
 
       await tester.tap(find.bySemanticsLabel('Terreno Lote propio'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Vista general'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Todas'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Terreno Lote compartido'));
       await tester.pumpAndSettle();
       expect(find.text('Solo lectura'), findsOneWidget);
       expect(find.text('Editar terreno'), findsNothing);
@@ -313,6 +414,15 @@ void main() {
     },
   );
 }
+
+const _admin = AuthenticatedUser(
+  workerPublicId: 'worker-admin',
+  username: 'admin',
+  email: 'admin@agrovida.local',
+  names: 'Admin',
+  lastNames: '',
+  role: ' ADMINISTRADOR ',
+);
 
 /// Mosaicos transparentes: la prueba verifica el dibujo sin red ni caché real.
 class MapTestTiles extends TileProvider {

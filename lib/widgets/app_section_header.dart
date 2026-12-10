@@ -1,6 +1,59 @@
 import 'package:flutter/material.dart';
 
 import '../data/auth_repository.dart';
+import '../theme/agrovida_theme.dart';
+import 'agrovida_badge.dart';
+
+class AgroVidaWorkspaceStatus extends InheritedWidget {
+  const AgroVidaWorkspaceStatus({
+    super.key,
+    required this.pendientes,
+    required this.onOpenOffline,
+    required super.child,
+  });
+
+  final int pendientes;
+  final VoidCallback onOpenOffline;
+
+  static AgroVidaWorkspaceStatus? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AgroVidaWorkspaceStatus>();
+
+  @override
+  bool updateShouldNotify(AgroVidaWorkspaceStatus oldWidget) =>
+      pendientes != oldWidget.pendientes ||
+      onOpenOffline != oldWidget.onOpenOffline;
+}
+
+class AgroVidaPendingButton extends StatelessWidget {
+  const AgroVidaPendingButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final status = AgroVidaWorkspaceStatus.of(context);
+    if (status == null || status.pendientes == 0) {
+      return const SizedBox.shrink();
+    }
+    final label = '${status.pendientes} pendientes';
+    return TextButton(
+      onPressed: status.onOpenOffline,
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+      ),
+      child: Tooltip(
+        message: label,
+        child: AgroVidaBadge(
+          label:
+              MediaQuery.sizeOf(context).width < 360 ||
+                  MediaQuery.textScalerOf(context).scale(12) > 16
+              ? status.pendientes.toString()
+              : label,
+          icon: Icons.cloud_upload_outlined,
+          tone: AgroVidaBadgeTone.warning,
+        ),
+      ),
+    );
+  }
+}
 
 class AppSectionHeader extends StatelessWidget {
   const AppSectionHeader({
@@ -8,18 +61,20 @@ class AppSectionHeader extends StatelessWidget {
     required this.title,
     required this.user,
     required this.onOpenAccount,
+    this.accountTooltip = 'Abrir mi cuenta',
   });
 
   final String title;
   final AuthenticatedUser user;
   final VoidCallback onOpenAccount;
+  final String accountTooltip;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Container(
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      constraints: const BoxConstraints(minHeight: 56),
+      padding: const EdgeInsets.symmetric(horizontal: AgroVidaTheme.pageMargin),
       decoration: BoxDecoration(
         color: colors.surface,
         border: Border(bottom: BorderSide(color: colors.outlineVariant)),
@@ -37,36 +92,27 @@ class AppSectionHeader extends StatelessWidget {
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.25,
-              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleLarge,
             ),
           ),
+          const AgroVidaPendingButton(),
           Tooltip(
-            message: 'Abrir mi cuenta',
+            message: accountTooltip,
             child: Semantics(
               button: true,
               label: 'Abrir mi cuenta de ${user.displayName}',
-              child: InkWell(
-                onTap: onOpenAccount,
-                customBorder: const CircleBorder(),
-                child: Container(
-                  width: 38,
-                  height: 38,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: colors.primary,
-                    shape: BoxShape.circle,
-                  ),
+              child: IconButton(
+                onPressed: onOpenAccount,
+                padding: const EdgeInsets.all(5),
+                icon: CircleAvatar(
+                  radius: 17,
+                  backgroundColor: colors.primaryContainer,
+                  foregroundColor: colors.onPrimaryContainer,
                   child: Text(
                     user.initials,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w900,
-                    ),
+                    style: Theme.of(context).textTheme.labelMedium,
                   ),
                 ),
               ),

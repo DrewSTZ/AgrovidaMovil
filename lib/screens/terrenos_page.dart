@@ -1,16 +1,18 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
-import '../data/actividad_repository.dart';
 import '../data/auth_repository.dart';
 import '../models/terreno.dart';
+import '../models/trabajador_asignable.dart';
+import '../state/borradores_campo.dart';
 import '../state/terreno_creation.dart';
 import '../state/terreno_store.dart';
+import '../theme/agrovida_theme.dart';
+import '../widgets/agrovida_badge.dart';
 import '../widgets/app_section_header.dart';
 import '../widgets/parcel_shape_thumbnail.dart';
 import '../widgets/terreno_form_dialog.dart';
 import 'terreno_detalle_page.dart';
+import 'terrenos/edicion_parcela_dialog.dart';
 
 part 'terrenos/terrenos_message_state.dart';
 part 'terrenos/terrain_list_card.dart';
@@ -29,7 +31,12 @@ class TerrenosPage extends StatefulWidget {
     this.onCreateTerreno,
     this.onUpdateTerreno,
     this.onDeleteTerreno,
-    this.actividadApiRepository,
+    this.onOpenActivities,
+    this.borradores,
+    this.onOpenDrafts,
+    this.publicarEdicion,
+    this.cargarAsignables,
+    this.onAgregarPersonal,
   });
 
   final TerrenoStore terrenoStore;
@@ -40,7 +47,12 @@ class TerrenosPage extends StatefulWidget {
   final TerrenoCreator? onCreateTerreno;
   final TerrenoUpdater? onUpdateTerreno;
   final TerrenoDeleter? onDeleteTerreno;
-  final ActividadApiRepository? actividadApiRepository;
+  final ValueChanged<Terreno>? onOpenActivities;
+  final BorradoresCampo? borradores;
+  final VoidCallback? onOpenDrafts;
+  final PublicarEdicionTerreno? publicarEdicion;
+  final CargarTrabajadoresAsignables? cargarAsignables;
+  final AgregarPersonalTerreno? onAgregarPersonal;
 
   @override
   State<TerrenosPage> createState() => _TerrenosPageState();
@@ -48,7 +60,10 @@ class TerrenosPage extends StatefulWidget {
 
 class _TerrenosPageState extends State<TerrenosPage> {
   String _query = '';
-  _TerrenoScope _scope = _TerrenoScope.mios;
+  _TerrenoScope _scope = _TerrenoScope.todos;
+
+  bool get _puedeAdministrar =>
+      widget.authenticatedUser.puedeAdministrarTerrenos;
 
   @override
   Widget build(BuildContext context) {
@@ -78,12 +93,12 @@ class _TerrenosPageState extends State<TerrenosPage> {
                   );
                 }
                 return RefreshIndicator(
-                  onRefresh: store.cargar,
+                  onRefresh: store.refrescar,
                   child: CustomScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     slivers: [
                       SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
                         sliver: SliverToBoxAdapter(
                           child: Column(
                             children: [
@@ -95,12 +110,34 @@ class _TerrenosPageState extends State<TerrenosPage> {
                                   prefixIcon: Icon(Icons.search_rounded),
                                 ),
                               ),
-                              const SizedBox(height: 12),
-                              _TerrainScopeTabs(
-                                scope: _scope,
-                                onChanged: (scope) =>
-                                    setState(() => _scope = scope),
-                              ),
+                              if (_puedeAdministrar) ...[
+                                const SizedBox(height: 12),
+                                _TerrainScopeTabs(
+                                  scope: _scope,
+                                  onChanged: (scope) =>
+                                      setState(() => _scope = scope),
+                                ),
+                              ],
+                              if (_puedeAdministrar &&
+                                  widget.borradores != null &&
+                                  widget.onOpenDrafts != null)
+                                ListenableBuilder(
+                                  listenable: widget.borradores!,
+                                  builder: (context, _) {
+                                    final cantidad =
+                                        widget.borradores!.terrenos.length;
+                                    return Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: TextButton.icon(
+                                        onPressed: widget.onOpenDrafts,
+                                        icon: const Icon(
+                                          Icons.edit_note_outlined,
+                                        ),
+                                        label: Text('Borradores ($cantidad)'),
+                                      ),
+                                    );
+                                  },
+                                ),
                             ],
                           ),
                         ),
@@ -115,7 +152,7 @@ class _TerrenosPageState extends State<TerrenosPage> {
                             icon: Icons.cloud_off_outlined,
                             title: store.error!,
                             actionLabel: 'Reintentar',
-                            onAction: store.cargar,
+                            onAction: store.refrescar,
                           ),
                         )
                       else if (visibleTerrains.isEmpty)
@@ -131,7 +168,7 @@ class _TerrenosPageState extends State<TerrenosPage> {
                         )
                       else
                         SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
                           sliver: SliverList.separated(
                             itemCount: visibleTerrains.length,
                             separatorBuilder: (_, _) =>
@@ -156,7 +193,8 @@ class _TerrenosPageState extends State<TerrenosPage> {
                                     ),
                                   _TerrainListCard(
                                     terrain: terreno,
-                                    canManage: _isMine(terreno),
+                                    canManage:
+                                        _puedeAdministrar && _isMine(terreno),
                                     onOpen: () => _openTerreno(terreno),
                                     onShowOnMap: () =>
                                         widget.onShowOnMap(terreno),
@@ -174,32 +212,43 @@ class _TerrenosPageState extends State<TerrenosPage> {
               },
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
-            child: SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                key: const ValueKey('start-terrain-delimitation'),
-                onPressed: widget.onStartDelimitation,
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Nuevo terreno'),
+          if (_puedeAdministrar && widget.onStartDelimitation != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  key: const ValueKey('start-terrain-delimitation'),
+                  onPressed: widget.onStartDelimitation,
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Nuevo terreno'),
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
   }
 
   String get _emptyTitle {
+    if (widget.authenticatedUser.workerPublicId.trim().isEmpty) {
+      return 'Vuelve a iniciar sesión';
+    }
     if (_query.isNotEmpty) return 'No encontramos coincidencias';
+    if (!_puedeAdministrar) return 'Aún no tienes parcelas asignadas';
     if (_scope == _TerrenoScope.mios) return 'Aún no has registrado terrenos';
     return 'Todavía no hay terrenos';
   }
 
   String get _emptyDescription {
+    if (widget.authenticatedUser.workerPublicId.trim().isEmpty) {
+      return 'Necesitamos identificar tu cuenta para consultar tus parcelas.';
+    }
     if (_query.isNotEmpty) {
       return 'Prueba con otro nombre de terreno o propietario.';
+    }
+    if (!_puedeAdministrar) {
+      return 'Aquí aparecerán las parcelas asignadas a tu cuenta.';
     }
     if (_scope == _TerrenoScope.mios) {
       return 'Los terrenos que registres con esta cuenta aparecerán aquí.';
@@ -210,7 +259,16 @@ class _TerrenosPageState extends State<TerrenosPage> {
   List<Terreno> _filteredTerrenos(List<Terreno> source) {
     final query = _normalize(_query);
     final result = source.where((terrain) {
-      if (_scope == _TerrenoScope.mios && !_isMine(terrain)) return false;
+      if (!_puedeAdministrar &&
+          !terrain.visiblePara(
+            widget.authenticatedUser.workerPublicId,
+            esAdministrador: false,
+          )) {
+        return false;
+      }
+      if (_scope == _TerrenoScope.mios && !_isMine(terrain)) {
+        return false;
+      }
       return query.isEmpty ||
           _normalize(terrain.nombre).contains(query) ||
           _normalize(terrain.propietario).contains(query);
@@ -226,73 +284,73 @@ class _TerrenosPageState extends State<TerrenosPage> {
     return result;
   }
 
-  bool _isMine(Terreno terrain) {
-    final terrainOwnerKey = _normalize(terrain.trabajadorPublicId);
-    final sessionOwnerKey = _sessionOwnerKey;
-
-    if (terrainOwnerKey.isNotEmpty && sessionOwnerKey.isNotEmpty) {
-      return terrainOwnerKey == sessionOwnerKey;
-    }
-    if (terrainOwnerKey.isNotEmpty) return false;
-
-    // Compatibilidad temporal para terrenos creados antes de guardar el ID.
-    final owner = _normalize(terrain.propietario);
-    return _legacyOwnerAliases.contains(owner);
-  }
-
-  String get _sessionOwnerKey {
-    final user = widget.authenticatedUser;
-    for (final value in [
-      user.workerPublicId,
-      user.publicId,
-      user.accountIdentifier,
-    ]) {
-      final normalized = _normalize(value);
-      if (normalized.isNotEmpty) return normalized;
-    }
-    return '';
-  }
-
-  Set<String> get _legacyOwnerAliases {
-    final user = widget.authenticatedUser;
-    final emailName = user.email.contains('@')
-        ? user.email.split('@').first
-        : '';
-    return {
-      user.displayName,
-      user.names,
-      user.username,
-      emailName,
-    }.map(_normalize).where((value) => value.isNotEmpty).toSet();
-  }
+  bool _isMine(Terreno terrain) =>
+      widget.authenticatedUser.tieneParcelaAsignada(terrain.trabajadorPublicId);
 
   Future<void> _openTerreno(Terreno terreno) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (context) => TerrenoDetallePage(
-          terreno: terreno,
-          authenticatedUser: widget.authenticatedUser,
-          actividadApiRepository: widget.actividadApiRepository,
+        builder: (routeContext) => ListenableBuilder(
+          listenable: widget.terrenoStore,
+          builder: (context, _) {
+            final actual =
+                widget.terrenoStore.terrenos
+                    .where((item) => item.id == terreno.id)
+                    .firstOrNull ??
+                terreno;
+            return TerrenoDetallePage(
+              terreno: actual,
+              authenticatedUser: widget.authenticatedUser,
+              cargarAsignables: widget.cargarAsignables,
+              onAgregarPersonal: widget.onAgregarPersonal,
+              onRefreshTerreno: widget.terrenoStore.refrescar,
+              onOpenActivities: widget.onOpenActivities == null
+                  ? null
+                  : () => widget.onOpenActivities?.call(actual),
+              onEdit: _puedeAdministrar && _isMine(actual)
+                  ? () => _editTerreno(actual, dialogContext: routeContext)
+                  : null,
+            );
+          },
         ),
       ),
     );
   }
 
-  Future<void> _editTerreno(Terreno terreno) async {
-    if (!_isMine(terreno)) return;
+  Future<void> _editTerreno(
+    Terreno terreno, {
+    BuildContext? dialogContext,
+  }) async {
+    if (!_puedeAdministrar || !_isMine(terreno)) return;
+    if (terreno.parcelaPublicId.isNotEmpty &&
+        widget.borradores != null &&
+        widget.publicarEdicion != null) {
+      await mostrarEdicionParcela(
+        dialogContext ?? context,
+        terreno: terreno,
+        borradores: widget.borradores!,
+        publicar: widget.publicarEdicion!,
+      );
+      return;
+    }
     final updated = await showTerrenoFormDialog(
-      context,
+      dialogContext ?? context,
       terreno: terreno,
       propietariosExistentes: widget.terrenoStore.terrenos
           .map((item) => item.propietario)
           .toList(),
     );
-    if (updated == null || !mounted) return;
+    if (updated == null ||
+        !mounted ||
+        !_puedeAdministrar ||
+        !_isMine(terreno)) {
+      return;
+    }
     try {
       final updater = widget.onUpdateTerreno;
       final result = updater == null
-          ? await _actualizarSoloEnTelefono(updated)
-          : await updater(updated);
+          ? await _actualizarSoloEnTelefono(updated.terreno)
+          : await updater(updated.terreno);
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
@@ -306,10 +364,7 @@ class _TerrenosPageState extends State<TerrenosPage> {
   }
 
   Future<TerrenoUpdateResult> _actualizarSoloEnTelefono(Terreno terreno) async {
-    final withOwner = terreno.trabajadorPublicId.isEmpty
-        ? terreno.copyWith(trabajadorPublicId: _sessionOwnerKey)
-        : terreno;
-    await widget.terrenoStore.actualizar(withOwner);
+    await widget.terrenoStore.actualizar(terreno);
     return const TerrenoUpdateResult(
       isSuccess: true,
       message: 'Terreno actualizado.',
@@ -317,7 +372,7 @@ class _TerrenosPageState extends State<TerrenosPage> {
   }
 
   Future<void> _deleteTerreno(Terreno terreno) async {
-    if (!_isMine(terreno)) return;
+    if (!_puedeAdministrar || !_isMine(terreno)) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -335,7 +390,13 @@ class _TerrenosPageState extends State<TerrenosPage> {
         ],
       ),
     );
-    if (confirmed != true || !mounted || terreno.id == null) return;
+    if (confirmed != true ||
+        !mounted ||
+        terreno.id == null ||
+        !_puedeAdministrar ||
+        !_isMine(terreno)) {
+      return;
+    }
 
     try {
       final deleter = widget.onDeleteTerreno;

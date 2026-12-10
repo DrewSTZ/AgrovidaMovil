@@ -60,7 +60,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('muestra el tablero y permite abrir la lista de terrenos', (
+  testWidgets('un administrador tiene la opción de crear terrenos', (
     tester,
   ) async {
     final store = TerrenoStore(_MemoryTerrenoRepository());
@@ -68,7 +68,7 @@ void main() {
     await tester.pumpWidget(
       AgroVidaApp(
         terrenoStore: store,
-        authRepository: _SuccessfulAuthRepository(),
+        authRepository: _SuccessfulAuthRepository(role: 'Administrador'),
         parcelaRepository: _MemoryParcelaRepository(),
         sessionRepository: _MemorySessionRepository(),
       ),
@@ -91,7 +91,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Los terrenos que registres con esta cuenta aparecerán aquí.'),
+      find.text('Todavía no hay terrenos'),
       findsOneWidget,
     );
     expect(find.text('Nuevo terreno'), findsOneWidget);
@@ -379,12 +379,15 @@ Future<void> _completeLogin(WidgetTester tester) async {
 }
 
 class _SuccessfulAuthRepository implements AuthRepository {
+  _SuccessfulAuthRepository({this.role = 'Trabajador'});
+
+  final String role;
   @override
   Future<LoginResult> login({
     required String usuario,
     required String contrasena,
   }) async {
-    return const LoginResult(
+    return LoginResult(
       isSuccess: true,
       data: {
         'user': {
@@ -392,7 +395,7 @@ class _SuccessfulAuthRepository implements AuthRepository {
           'email': 'juan@gmail.com',
           'names': 'Juan',
           'lastNames': 'Pérez',
-          'role': 'Trabajador',
+          'role': role,
         },
         'worker': {'publicId': 'trabajador-publico-1'},
       },
@@ -439,6 +442,7 @@ class _MemoryParcelaRepository implements ParcelaRepository {
   Future<ParcelaResult> crear({
     required String workerPublicId,
     required Terreno terreno,
+    List<String> trabajadoresPublicIds = const [],
   }) async => const ParcelaResult(isSuccess: true);
 
   @override

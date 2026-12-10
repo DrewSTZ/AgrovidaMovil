@@ -22,8 +22,9 @@ class _TerrainListCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final area = _areaHectares(terrain.limite);
+    final area = terrain.areaHectareas;
     final farm = terrain.fincaNombre.trim();
+    final asignados = terrain.trabajadoresAsignados?.length;
     final subtitle = [
       if (area != null) '${area.toStringAsFixed(2)} ha',
       if (farm.isNotEmpty) farm,
@@ -32,7 +33,7 @@ class _TerrainListCard extends StatelessWidget {
     return Material(
       color: colors.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AgroVidaTheme.cardRadius),
         side: BorderSide(color: colors.outlineVariant),
       ),
       clipBehavior: Clip.antiAlias,
@@ -67,35 +68,33 @@ class _TerrainListCard extends StatelessWidget {
                         fontSize: 12,
                       ),
                     ),
-                    const SizedBox(height: 5),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: canManage
-                            ? colors.primaryContainer.withValues(alpha: 0.58)
-                            : colors.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        canManage ? '✓ Activo' : 'Solo lectura',
+                    if (asignados != null)
+                      Text(
+                        switch (asignados) {
+                          0 => 'Sin personal asignado',
+                          1 => '1 persona asignada',
+                          _ => '$asignados personas asignadas',
+                        },
                         style: TextStyle(
-                          color: canManage
-                              ? colors.primary
-                              : colors.onSurfaceVariant,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
+                          color: colors.onSurfaceVariant,
+                          fontSize: 12,
                         ),
                       ),
-                    ),
+                    const SizedBox(height: 5),
+                    if (terrain.tieneCicloActivo case final activo?)
+                      AgroVidaBadge(
+                        label: activo ? 'Ciclo activo' : 'Sin ciclo activo',
+                        icon: activo ? Icons.eco_outlined : null,
+                        tone: activo
+                            ? AgroVidaBadgeTone.success
+                            : AgroVidaBadgeTone.neutral,
+                      ),
                   ],
                 ),
               ),
               PopupMenuButton<_TerrainMenuAction>(
                 tooltip: 'Opciones del terreno',
-                icon: const Icon(Icons.chevron_right_rounded),
+                icon: const Icon(Icons.more_horiz_rounded),
                 onSelected: (action) {
                   switch (action) {
                     case _TerrainMenuAction.map:
@@ -143,35 +142,5 @@ class _TerrainListCard extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  static double? _areaHectares(List<PuntoBorde> points) {
-    if (points.length < 3) return null;
-    const earthRadius = 6371000.0;
-    final reference = points.first;
-    final latitudeCosine = math.cos(reference.latitud * math.pi / 180);
-    var sum = 0.0;
-    for (var index = 0; index < points.length; index++) {
-      final current = points[index];
-      final next = points[(index + 1) % points.length];
-      final currentX =
-          (current.longitud - reference.longitud) *
-          math.pi /
-          180 *
-          earthRadius *
-          latitudeCosine;
-      final currentY =
-          (current.latitud - reference.latitud) * math.pi / 180 * earthRadius;
-      final nextX =
-          (next.longitud - reference.longitud) *
-          math.pi /
-          180 *
-          earthRadius *
-          latitudeCosine;
-      final nextY =
-          (next.latitud - reference.latitud) * math.pi / 180 * earthRadius;
-      sum += currentX * nextY - nextX * currentY;
-    }
-    return sum.abs() / 2 / 10000;
   }
 }

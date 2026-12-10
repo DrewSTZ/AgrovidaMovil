@@ -46,7 +46,7 @@ class SqliteTerrenoRepository
     final db = await AgrovidaDatabase.instance.database;
     final rows = await db.query(
       'terrenos',
-      where: 'LOWER(trabajador_public_id) = ?',
+      where: 'LOWER(trabajador_public_id) = ? AND asignacion_vigente = 1',
       whereArgs: [normalizedWorkerId],
       orderBy: 'creado_en DESC',
     );
@@ -65,6 +65,13 @@ class SqliteTerrenoRepository
 
     final db = await AgrovidaDatabase.instance.database;
     await db.transaction((transaction) async {
+      // Oculta las asignaciones retiradas sin perder observaciones ni actividades locales.
+      await transaction.update(
+        'terrenos',
+        {'asignacion_vigente': 0},
+        where: "LOWER(trabajador_public_id) = ? AND parcela_public_id <> ''",
+        whereArgs: [normalizedWorkerId],
+      );
       for (final terreno in terrenos) {
         final parcelaPublicId = terreno.parcelaPublicId.trim();
         if (parcelaPublicId.isEmpty) continue;
@@ -82,7 +89,9 @@ class SqliteTerrenoRepository
           trabajadorPublicId: normalizedWorkerId,
           parcelaPublicId: parcelaPublicId,
         );
-        final values = synced.toMap()..remove('id');
+        final values = synced.toMap()
+          ..remove('id')
+          ..['asignacion_vigente'] = 1;
 
         if (localId == null) {
           await transaction.insert('terrenos', values);

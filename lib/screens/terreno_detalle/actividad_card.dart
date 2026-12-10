@@ -1,15 +1,9 @@
 part of '../terreno_detalle_page.dart';
 
 class _ActividadCard extends StatelessWidget {
-  const _ActividadCard({
-    required this.actividad,
-    required this.onMarkAsDone,
-    required this.onDelete,
-  });
+  const _ActividadCard({required this.actividad});
 
   final Actividad actividad;
-  final VoidCallback? onMarkAsDone;
-  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -19,22 +13,24 @@ class _ActividadCard extends StatelessWidget {
         '${date.month.toString().padLeft(2, '0')}/${date.year} · '
         '${date.hour.toString().padLeft(2, '0')}:'
         '${date.minute.toString().padLeft(2, '0')}';
-    final realizada = actividad.estado == EstadoActividad.realizada;
-    final colorEstado = realizada
-        ? Theme.of(context).colorScheme.primary
-        : Theme.of(context).colorScheme.tertiary;
+    final colorEstado = _colorActividadEstado(context, actividad.estado);
+    final iconoEstado = switch (actividad.estado) {
+      EstadoActividad.pendiente => Icons.schedule_outlined,
+      EstadoActividad.asignada => Icons.assignment_outlined,
+      EstadoActividad.enProceso => Icons.play_circle_outline,
+      EstadoActividad.completada => Icons.task_alt,
+      EstadoActividad.cancelada => Icons.cancel_outlined,
+      EstadoActividad.desconocido => Icons.help_outline,
+    };
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              realizada ? Icons.task_alt : Icons.schedule_outlined,
-              color: colorEstado,
-            ),
+            Icon(iconoEstado, color: colorEstado),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -84,20 +80,6 @@ class _ActividadCard extends StatelessWidget {
                   ],
                 ],
               ),
-            ),
-            PopupMenuButton<String>(
-              onSelected: (value) {
-                if (value == 'done') onMarkAsDone?.call();
-                if (value == 'delete') onDelete();
-              },
-              itemBuilder: (context) => [
-                if (onMarkAsDone != null)
-                  const PopupMenuItem(
-                    value: 'done',
-                    child: Text('Marcar realizada'),
-                  ),
-                const PopupMenuItem(value: 'delete', child: Text('Eliminar')),
-              ],
             ),
           ],
         ),
@@ -149,7 +131,7 @@ class _ActividadPriority extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final color = switch (prioridad) {
-      PrioridadActividad.alta => colors.error,
+      PrioridadActividad.alta || PrioridadActividad.critica => colors.error,
       PrioridadActividad.media => const Color(0xFF9A6700),
       PrioridadActividad.baja => colors.primary,
     };
@@ -185,23 +167,32 @@ class _ActividadStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final realizada = estado == EstadoActividad.realizada;
-    final backgroundColor = realizada
-        ? Theme.of(context).colorScheme.primaryContainer
-        : Theme.of(context).colorScheme.tertiaryContainer;
-    final foregroundColor = realizada
-        ? Theme.of(context).colorScheme.onPrimaryContainer
-        : Theme.of(context).colorScheme.onTertiaryContainer;
+    final color = _colorActividadEstado(context, estado);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: backgroundColor,
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
         estado.label,
-        style: TextStyle(color: foregroundColor, fontSize: 12),
+        style: TextStyle(
+          color: color,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
   }
+}
+
+Color _colorActividadEstado(BuildContext context, EstadoActividad estado) {
+  final colors = Theme.of(context).colorScheme;
+  return switch (estado) {
+    EstadoActividad.pendiente => colors.tertiary,
+    EstadoActividad.asignada || EstadoActividad.completada => colors.primary,
+    EstadoActividad.enProceso => colors.secondary,
+    EstadoActividad.cancelada ||
+    EstadoActividad.desconocido => colors.onSurfaceVariant,
+  };
 }

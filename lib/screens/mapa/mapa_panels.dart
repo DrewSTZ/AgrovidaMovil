@@ -67,16 +67,17 @@ extension _MapaPanels on _MapaPageState {
             const SizedBox(width: 10),
             Expanded(
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
+                duration: AgroVidaMotion.duration(
+                  context,
+                  AgroVidaMotion.state,
+                ),
                 child: Column(
                   key: ValueKey(_dibujandoBorde),
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _dibujandoBorde
-                          ? 'Marca cada esquina'
-                          : 'Mapa de terrenos',
+                      _dibujandoBorde ? 'Marca cada esquina' : 'Mapa',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -102,6 +103,7 @@ extension _MapaPanels on _MapaPageState {
                 ),
               ),
             ),
+            if (!_dibujandoBorde) const AgroVidaPendingButton(),
           ],
         ),
       ),
@@ -231,7 +233,14 @@ extension _MapaPanels on _MapaPageState {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '$ownTerrains tuyos · selecciona un marcador para ver detalles',
+                        widget.authenticatedUser?.workerPublicId
+                                    .trim()
+                                    .isNotEmpty !=
+                                true
+                            ? 'Vuelve a iniciar sesión para consultar tus terrenos.'
+                            : _puedeAdministrar
+                            ? '$ownTerrains tuyos · selecciona un marcador para ver detalles'
+                            : 'Parcelas asignadas a tu cuenta',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -254,14 +263,16 @@ extension _MapaPanels on _MapaPageState {
                     label: const Text('Ver lista'),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: _iniciarDibujoDeBorde,
-                    icon: const Icon(Icons.draw_outlined, size: 19),
-                    label: const Text('Delimitar área'),
+                if (_puedeAdministrar) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: _iniciarDibujoDeBorde,
+                      icon: const Icon(Icons.draw_outlined, size: 19),
+                      label: const Text('Delimitar área'),
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ],
@@ -272,127 +283,113 @@ extension _MapaPanels on _MapaPageState {
 
   Widget _buildSelectedTerrainPanel(BuildContext context, Terreno terrain) {
     final colors = Theme.of(context).colorScheme;
-    final isMine = _esTerrenoPropio(terrain);
-    final area = terrain.tieneLimite
-        ? _hectareasAproximadas(
-            terrain.limite
-                .map((point) => LatLng(point.latitud, point.longitud))
-                .toList(growable: false),
-          )
-        : null;
+    final canManage = _puedeAdministrar && _esTerrenoPropio(terrain);
+    final area = terrain.areaHectareas;
     final distance = _distanceToTerrain(terrain);
-    return Material(
-      color: colors.surface.withValues(alpha: 0.98),
-      elevation: 8,
-      shadowColor: Colors.black26,
-      borderRadius: BorderRadius.circular(22),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 12, 15),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    color: colors.primaryContainer,
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  child: Icon(Icons.crop_square_rounded, color: colors.primary),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'PARCELA SELECCIONADA',
-                        style: TextStyle(
-                          color: colors.onSurfaceVariant,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.5,
+    return AgroVidaEntrance(
+      key: ValueKey(
+        terrain.parcelaPublicId.isEmpty ? terrain.id : terrain.parcelaPublicId,
+      ),
+      child: Material(
+        color: colors.surface.withValues(alpha: 0.98),
+        elevation: 8,
+        shadowColor: Colors.black26,
+        borderRadius: BorderRadius.circular(AgroVidaTheme.largeRadius),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 12, 15),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ParcelShapeThumbnail(points: terrain.limite, size: 48),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Parcela seleccionada',
+                          style: TextStyle(
+                            color: colors.onSurfaceVariant,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.5,
+                          ),
                         ),
-                      ),
-                      Text(
-                        terrain.nombre,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: _MapaPageState._colorTerreno,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
+                        Text(
+                          terrain.nombre,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: _MapaPageState._colorTerreno,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.primaryContainer.withValues(alpha: 0.58),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    isMine ? '✓ Activo' : 'Solo lectura',
-                    style: TextStyle(
-                      color: colors.primary,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
+                      ],
                     ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: _MapMetric(
-                    label: 'Área',
-                    value: area == null ? '—' : '${area.toStringAsFixed(2)} ha',
+                  if (!canManage)
+                    const AgroVidaBadge(
+                      label: 'Solo lectura',
+                      tone: AgroVidaBadgeTone.neutral,
+                    )
+                  else if (terrain.tieneCicloActivo == true)
+                    const AgroVidaBadge(
+                      label: 'Ciclo activo',
+                      icon: Icons.eco_outlined,
+                      tone: AgroVidaBadgeTone.success,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _MapMetric(
+                      label: 'Área',
+                      value: area == null
+                          ? '—'
+                          : '${area.toStringAsFixed(2)} ha',
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: _MapMetric(label: 'Distancia', value: distance),
-                ),
-                Expanded(
-                  child: _MapMetric(
-                    label: 'Finca',
-                    value: terrain.fincaNombre.trim().isEmpty
-                        ? '—'
-                        : terrain.fincaNombre,
+                  Expanded(
+                    child: _MapMetric(label: 'Distancia', value: distance),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: () => _openRouteToTerrain(terrain),
-                    icon: const Icon(Icons.near_me_outlined, size: 19),
-                    label: const Text('Ver ruta'),
+                  Expanded(
+                    child: _MapMetric(
+                      label: 'Finca',
+                      value: terrain.fincaNombre.trim().isEmpty
+                          ? '—'
+                          : terrain.fincaNombre,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => _openTerrainDetails(terrain),
-                    child: const Text('Ver detalle'),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () => _openRouteToTerrain(terrain),
+                      icon: const Icon(Icons.near_me_outlined, size: 19),
+                      label: const Text('Ver ruta'),
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ],
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => _openTerrainDetails(terrain),
+                      child: const Text('Ver detalle'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

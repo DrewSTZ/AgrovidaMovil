@@ -1,232 +1,184 @@
 import 'package:flutter/material.dart';
 
 import '../data/auth_repository.dart';
+import '../models/actividad.dart';
+import '../models/actividad_remota.dart';
 import '../models/terreno.dart';
+import '../state/actividades_offline.dart';
+import '../state/diagnosticos_offline.dart';
 import '../state/terreno_store.dart';
+import '../theme/agrovida_format.dart';
+import '../theme/agrovida_motion.dart';
+import '../widgets/agrovida_badge.dart';
+import '../widgets/app_section_header.dart';
+import '../widgets/parcel_shape_thumbnail.dart';
 import 'cuenta_page.dart';
 
-part 'inicio/inicio_header.dart';
 part 'inicio/inicio_overview.dart';
 part 'inicio/inicio_tracking.dart';
-part 'inicio/inicio_transition.dart';
 
-class InicioPage extends StatefulWidget {
+class InicioPage extends StatelessWidget {
   const InicioPage({
     super.key,
     required this.terrenoStore,
     required this.onOpenSection,
     required this.authenticatedUser,
     required this.onLogout,
+    this.actividades,
+    this.diagnosticos,
+    this.onOpenActivities,
+    this.onOpenAccount,
   });
 
   final TerrenoStore terrenoStore;
   final ValueChanged<int> onOpenSection;
   final AuthenticatedUser authenticatedUser;
   final Future<void> Function() onLogout;
-
-  @override
-  State<InicioPage> createState() => _InicioPageState();
-}
-
-class _InicioPageState extends State<InicioPage>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _entranceController;
-
-  @override
-  void initState() {
-    super.initState();
-    _entranceController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 760),
-    )..forward();
-  }
-
-  @override
-  void dispose() {
-    _entranceController.dispose();
-    super.dispose();
-  }
+  final ActividadesOffline? actividades;
+  final DiagnosticosOffline? diagnosticos;
+  final VoidCallback? onOpenActivities;
+  final VoidCallback? onOpenAccount;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return SafeArea(
-      bottom: false,
-      child: ColoredBox(
-        color: colorScheme.surface,
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 28),
-          children: [
-            _EntranceTransition(
-              animation: CurvedAnimation(
-                parent: _entranceController,
-                curve: const Interval(0, 0.55, curve: Curves.easeOutCubic),
-              ),
-              verticalOffset: 10,
-              child: _ProfessionalHeader(
-                user: widget.authenticatedUser,
-                onOpenAccount: _openAccount,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    final theme = Theme.of(context);
+    final abrirActividades = onOpenActivities;
+    return Column(
+      children: [
+        AppSectionHeader(
+          title: 'AgroVida',
+          accountTooltip: 'Sesión conectada',
+          user: authenticatedUser,
+          onOpenAccount: onOpenAccount ?? () => _openAccount(context),
+        ),
+        Expanded(
+          child: ListenableBuilder(
+            listenable: Listenable.merge([
+              terrenoStore,
+              actividades,
+              diagnosticos,
+            ]),
+            builder: (context, _) {
+              final terrenos = terrenoStore.terrenos.toList()
+                ..sort((a, b) => b.creadoEn.compareTo(a.creadoEn));
+              final actividadesGuardadas =
+                  actividades?.guardadas ?? const <ActividadRemota>[];
+              final enProceso = actividadesGuardadas.where(
+                (item) => item.estado == EstadoActividad.enProceso,
+              );
+              final actividad =
+                  enProceso.firstOrNull ??
+                  actividadesGuardadas
+                      .where((item) => item.estado == EstadoActividad.asignada)
+                      .firstOrNull;
+              final areas = terrenos
+                  .map((terreno) => terreno.areaHectareas)
+                  .nonNulls;
+              final area = areas.isEmpty ? null : areas.reduce((a, b) => a + b);
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
                 children: [
-                  _EntranceTransition(
-                    animation: CurvedAnimation(
-                      parent: _entranceController,
-                      curve: const Interval(
-                        0.12,
-                        0.58,
-                        curve: Curves.easeOutCubic,
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _formattedDate(DateTime.now()).toUpperCase(),
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: colorScheme.primary,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.7,
-                              ),
-                        ),
-                        const SizedBox(height: 7),
-                        Text(
-                          'Buenos días,\n${_firstName(widget.authenticatedUser.displayName)}',
-                          style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.4,
-                              ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Resumen de tu campo',
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
-                                fontWeight: FontWeight.w700,
-                              ),
-                        ),
-                      ],
+                  AgroVidaEntrance(
+                    child: _Saludo(
+                      user: authenticatedUser,
+                      finca: terrenos.firstOrNull?.fincaNombre,
                     ),
                   ),
                   const SizedBox(height: 16),
-                  _EntranceTransition(
-                    animation: CurvedAnimation(
-                      parent: _entranceController,
-                      curve: const Interval(
-                        0.22,
-                        0.68,
-                        curve: Curves.easeOutCubic,
-                      ),
-                    ),
-                    child: AnimatedBuilder(
-                      animation: widget.terrenoStore,
-                      builder: (context, _) =>
-                          _FieldOverviewCard(store: widget.terrenoStore),
-                    ),
+                  _FieldOverviewCard(
+                    terrenos: terrenos.length,
+                    area: area,
+                    actividades: actividades?.tieneListadoGuardado == true
+                        ? actividadesGuardadas.length
+                        : null,
+                    enProceso: enProceso.length,
+                    diagnosticos: diagnosticos?.guardados.length,
                   ),
-                  const SizedBox(height: 22),
-                  _EntranceTransition(
-                    animation: CurvedAnimation(
-                      parent: _entranceController,
-                      curve: const Interval(
-                        0.32,
-                        0.78,
-                        curve: Curves.easeOutCubic,
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const _SectionTitle(title: 'Seguimiento'),
-                        const SizedBox(height: 10),
-                        AnimatedBuilder(
-                          animation: widget.terrenoStore,
-                          builder: (context, _) {
-                            final latestTerrain = _latestTerrain(
-                              widget.terrenoStore.terrenos,
-                            );
-
-                            return Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: _TrackingCard(
-                                    icon: Icons.document_scanner_outlined,
-                                    eyebrow: 'Diagnóstico local',
-                                    title: 'Listo para analizar una hoja',
-                                    warmAccent: true,
-                                    onTap: () => widget.onOpenSection(3),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: _TrackingCard(
-                                    icon: Icons.landscape_outlined,
-                                    eyebrow: 'Terreno reciente',
-                                    title:
-                                        latestTerrain?.nombre ??
-                                        'Aún no hay terrenos',
-                                    onTap: () => widget.onOpenSection(1),
-                                  ),
-                                ),
-                              ],
-                            );
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 22),
-                  _EntranceTransition(
-                    animation: CurvedAnimation(
-                      parent: _entranceController,
-                      curve: const Interval(
-                        0.44,
-                        0.9,
-                        curve: Curves.easeOutCubic,
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const _SectionTitle(title: 'Actividad reciente'),
-                        const SizedBox(height: 6),
-                        AnimatedBuilder(
-                          animation: widget.terrenoStore,
-                          builder: (context, _) => _RecentActivity(
-                            store: widget.terrenoStore,
-                            onOpenTerrains: () => widget.onOpenSection(1),
-                            onOpenMap: () => widget.onOpenSection(2),
+                  const SizedBox(height: 24),
+                  const _SectionTitle(title: 'Seguimiento'),
+                  const SizedBox(height: 10),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 10,
+                    children: [
+                      if (abrirActividades != null)
+                        Expanded(
+                          child: _TrackingCard(
+                            icon: Icons.assignment_outlined,
+                            title: 'Actividades',
+                            subtitle: authenticatedUser.puedeCrearActividades
+                                ? 'Todas las parcelas'
+                                : 'Mis actividades',
+                            onTap: abrirActividades,
                           ),
                         ),
-                      ],
-                    ),
+                      Expanded(
+                        child: _TrackingCard(
+                          icon: Icons.document_scanner_outlined,
+                          title: 'Nuevo diagnóstico',
+                          subtitle: 'Analizar una hoja',
+                          primary: true,
+                          onTap: () => onOpenSection(3),
+                        ),
+                      ),
+                    ],
                   ),
+                  if (actividad != null && abrirActividades != null) ...[
+                    const SizedBox(height: 24),
+                    _SectionTitle(
+                      title: 'Actividades del campo',
+                      action: abrirActividades,
+                    ),
+                    const SizedBox(height: 8),
+                    _ActividadReciente(
+                      actividad: actividad,
+                      onTap: abrirActividades,
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  _SectionTitle(
+                    title: 'Terrenos recientes',
+                    action: () => onOpenSection(1),
+                  ),
+                  const SizedBox(height: 8),
+                  if (terrenos.isEmpty)
+                    Card(
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.landscape_outlined,
+                          color: theme.colorScheme.primary,
+                        ),
+                        title: const Text('Aún no hay terrenos'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => onOpenSection(1),
+                      ),
+                    )
+                  else
+                    for (final terreno in terrenos.take(2))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _TerrenoReciente(
+                          terreno: terreno,
+                          onTap: () => onOpenSection(1),
+                        ),
+                      ),
                 ],
-              ),
-            ),
-          ],
+              );
+            },
+          ),
         ),
-      ),
+      ],
     );
   }
 
-  void _openAccount() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (context) => CuentaPage(
-          user: widget.authenticatedUser,
-          terrenoStore: widget.terrenoStore,
-          onOpenSection: widget.onOpenSection,
-          onLogout: widget.onLogout,
+  void _openAccount(BuildContext context) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => CuentaPage(
+          user: authenticatedUser,
+          terrenoStore: terrenoStore,
+          onOpenSection: onOpenSection,
+          onLogout: onLogout,
         ),
       ),
     );

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../core/network/api_response_parser.dart';
 import '../config/api_config.dart';
+import 'sesion_api_movil.dart';
 import '../models/banana_diagnosis.dart';
 import '../models/banana_leaf_validation.dart';
 
@@ -21,6 +22,8 @@ class DiagnosticoUpload {
     required this.diagnosis,
     required this.leafValidation,
     required this.confidenceThreshold,
+    this.clientPublicId = '',
+    this.parcelaNombre = '',
   });
 
   final String workerPublicId;
@@ -33,6 +36,8 @@ class DiagnosticoUpload {
   final BananaDiagnosisResult diagnosis;
   final BananaLeafValidationResult leafValidation;
   final double confidenceThreshold;
+  final String clientPublicId;
+  final String parcelaNombre;
 }
 
 class DiagnosticoApiResult {
@@ -42,6 +47,9 @@ class DiagnosticoApiResult {
     this.data = const {},
     this.fotoPublicId = '',
     this.diagnosticoPublicId = '',
+    this.reintentable = false,
+    this.confirmacionPendiente = false,
+    this.registroLocalId,
   });
 
   final bool isSuccess;
@@ -49,6 +57,9 @@ class DiagnosticoApiResult {
   final Map<String, Object?> data;
   final String fotoPublicId;
   final String diagnosticoPublicId;
+  final bool reintentable;
+  final bool confirmacionPendiente;
+  final String? registroLocalId;
 }
 
 abstract interface class DiagnosticoApiRepository {
@@ -60,12 +71,14 @@ abstract interface class DiagnosticoApiRepository {
 class HttpDiagnosticoApiRepository implements DiagnosticoApiRepository {
   HttpDiagnosticoApiRepository({
     http.Client? client,
+    this._sesionActual,
     this.timeout = const Duration(seconds: 30),
   }) : _client = client ?? http.Client(),
        _ownsClient = client == null;
 
   final http.Client _client;
   final bool _ownsClient;
+  final ObtenerSesionMovil? _sesionActual;
   final Duration timeout;
 
   @override
@@ -97,23 +110,43 @@ class HttpDiagnosticoApiRepository implements DiagnosticoApiRepository {
       );
     }
 
+    final request = _DiagnosticoMultipart(ApiConfig.diagnosticosUrl);
     try {
-      final request = http.MultipartRequest('POST', ApiConfig.diagnosticosUrl)
-        ..headers.addAll(const {
+      final archivo = await http.MultipartFile.fromPath(
+        'imagen',
+        upload.imagePath,
+        filename: upload.imageName,
+      );
+      final credencial = credencialParaTrabajador(
+        _sesionActual,
+        upload.workerPublicId,
+      );
+      const sesionVencida = DiagnosticoApiResult(
+        isSuccess: false,
+        message:
+            'Vuelve a iniciar sesión para enviar los diagnósticos guardados.',
+        reintentable: true,
+      );
+      if (!credencial.vigente) return sesionVencida;
+      request
+        ..headers.addAll({
           'Accept': 'application/json',
           'ngrok-skip-browser-warning': 'true',
+          'Authorization': ?credencial.autorizacion,
+          if (upload.clientPublicId.isNotEmpty)
+            'Idempotency-Key': upload.clientPublicId,
         })
         ..fields['datos'] = jsonEncode(_payload(upload))
-        ..files.add(
-          await http.MultipartFile.fromPath(
-            'imagen',
-            upload.imagePath,
-            filename: upload.imageName,
-          ),
-        );
+        ..files.add(archivo);
 
-      final streamedResponse = await _client.send(request).timeout(timeout);
-      final bytes = await streamedResponse.stream.toBytes();
+      final streamedResponse = await _client
+          .send(request)
+          .timeout(timeout, onTimeout: request.vencer);
+      final bytes = await streamedResponse.stream.toBytes().timeout(
+        timeout,
+        onTimeout: request.vencer,
+      );
+      if (streamedResponse.statusCode == 401) return sesionVencida;
       final body = ApiResponseParser.decodeBody(bytes).trim();
       final data = ApiResponseParser.decodeObject(body);
       final message = ApiResponseParser.messageFrom(
@@ -125,45 +158,54 @@ class HttpDiagnosticoApiRepository implements DiagnosticoApiRepository {
           streamedResponse.statusCode >= 200 &&
           streamedResponse.statusCode < 300;
       final backendSuccess = ApiResponseParser.backendSuccess(data);
+      final fotoId = _publicIdFrom(data, 'foto');
+      final diagnosticoId = _publicIdFrom(data, 'diagnostico');
 
       if (statusIsSuccess &&
           backendSuccess != false &&
-          !ApiResponseParser.looksLikeHtml(body)) {
+          (backendSuccess == true ||
+              (fotoId.isNotEmpty && diagnosticoId.isNotEmpty))) {
         return DiagnosticoApiResult(
           isSuccess: true,
           message: message ?? 'Fotografía y diagnóstico guardados.',
           data: data,
-          fotoPublicId: _publicIdFrom(data, 'foto'),
-          diagnosticoPublicId: _publicIdFrom(data, 'diagnostico'),
+          fotoPublicId: fotoId,
+          diagnosticoPublicId: diagnosticoId,
         );
       }
 
+      final estado = streamedResponse.statusCode;
+      final upstreamInaccesible = const {
+        'ERR_NGROK_3200',
+        'ERR_NGROK_8012',
+      }.contains(streamedResponse.headers['ngrok-error-code']);
+      final respuestaIncierta =
+          statusIsSuccess || estado >= 500 || estado == 408;
       return DiagnosticoApiResult(
         isSuccess: false,
         message:
             message ??
             'El servidor no pudo guardar el diagnóstico. Inténtalo nuevamente.',
         data: data,
+        reintentable: upstreamInaccesible || estado == 429,
+        confirmacionPendiente:
+            !upstreamInaccesible &&
+            respuestaIncierta &&
+            backendSuccess != false,
       );
     } on TimeoutException {
-      return const DiagnosticoApiResult(
-        isSuccess: false,
-        message: 'El servidor tardó demasiado en guardar el diagnóstico.',
+      return request.sinRespuesta(
+        'El servidor tardó demasiado en guardar el diagnóstico.',
       );
     } on SocketException {
-      return const DiagnosticoApiResult(
-        isSuccess: false,
-        message: 'No hay conexión con el servidor.',
-      );
+      return request.sinRespuesta('No hay conexión con el servidor.');
     } on http.ClientException {
-      return const DiagnosticoApiResult(
-        isSuccess: false,
-        message: 'No se pudo conectar con el servidor.',
+      return request.sinRespuesta(
+        'No se pudo completar la conexión con el servidor.',
       );
     } on FormatException {
-      return const DiagnosticoApiResult(
-        isSuccess: false,
-        message: 'El servidor devolvió una respuesta no válida.',
+      return request.sinRespuesta(
+        'El servidor devolvió una respuesta no válida.',
       );
     }
   }
@@ -279,4 +321,35 @@ class HttpDiagnosticoApiRepository implements DiagnosticoApiRepository {
   void dispose() {
     if (_ownsClient) _client.close();
   }
+}
+
+class _DiagnosticoMultipart extends http.MultipartRequest with http.Abortable {
+  _DiagnosticoMultipart(Uri url) : super('POST', url);
+
+  final _cancelacion = Completer<void>();
+  bool _inicioCuerpo = false;
+
+  @override
+  Future<void> get abortTrigger => _cancelacion.future;
+
+  Never vencer() {
+    if (!_cancelacion.isCompleted) _cancelacion.complete();
+    throw TimeoutException('El servidor no respondió a tiempo.');
+  }
+
+  @override
+  http.ByteStream finalize() => http.ByteStream(
+    super.finalize().map((bytes) {
+      if (_cancelacion.isCompleted) throw http.RequestAbortedException(url);
+      if (bytes.isNotEmpty) _inicioCuerpo = true;
+      return bytes;
+    }),
+  );
+
+  DiagnosticoApiResult sinRespuesta(String mensaje) => DiagnosticoApiResult(
+    isSuccess: false,
+    message: mensaje,
+    reintentable: !_inicioCuerpo,
+    confirmacionPendiente: _inicioCuerpo,
+  );
 }

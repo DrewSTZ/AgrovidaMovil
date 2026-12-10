@@ -1,179 +1,162 @@
 part of '../inicio_page.dart';
 
-class _FieldOverviewCard extends StatelessWidget {
-  const _FieldOverviewCard({required this.store});
+class _Saludo extends StatelessWidget {
+  const _Saludo({required this.user, required this.finca});
 
-  final TerrenoStore store;
+  final AuthenticatedUser user;
+  final String? finca;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final terrains = store.terrenos;
-    final boundedCount = terrains
-        .where((terrain) => terrain.tieneLimite)
-        .length;
-    final status = store.cargando
-        ? 'Actualizando'
-        : store.error != null
-        ? 'Atención'
-        : 'Al día';
-
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colorScheme.outlineVariant),
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 15, 16, 8),
-            child: Row(
-              children: [
-                Icon(Icons.monitor_heart_outlined, color: colorScheme.primary),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Vista general',
-                        style: TextStyle(
-                          color: colorScheme.onSurface,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Datos disponibles en este dispositivo',
-                        style: TextStyle(
-                          color: colorScheme.onSurfaceVariant,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(
-                  store.error == null
-                      ? Icons.check_circle_outline_rounded
-                      : Icons.error_outline_rounded,
-                  color: store.error == null
-                      ? colorScheme.secondary
-                      : colorScheme.error,
-                  size: 18,
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  status,
-                  style: TextStyle(
-                    color: colorScheme.onSurfaceVariant,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
+    final theme = Theme.of(context);
+    final fecha = AgroVidaFormat.fecha(DateTime.now());
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Text(
+          [if (finca?.isNotEmpty == true) finca!, fecha].join(' · '),
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.primary,
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 10, 4, 17),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _OverviewMetric(
-                    value: '${terrains.length}',
-                    label: 'Terrenos\nregistrados',
-                  ),
-                ),
-                _MetricDivider(color: colorScheme.outlineVariant),
-                Expanded(
-                  child: _OverviewMetric(
-                    value: '$boundedCount',
-                    label: 'Terrenos\ndelimitados',
-                  ),
-                ),
-                _MetricDivider(color: colorScheme.outlineVariant),
-                const Expanded(
-                  child: _OverviewMetric(
-                    value: 'GPS',
-                    label: 'Disponible\nen el mapa',
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+        Text('Hola, ${user.displayName}', style: theme.textTheme.displaySmall),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('Resumen de tu campo', style: theme.textTheme.bodyMedium),
+            if (user.role.trim().isNotEmpty)
+              AgroVidaBadge(label: user.role, icon: Icons.badge_outlined),
+          ],
+        ),
+      ],
     );
   }
+}
+
+class _FieldOverviewCard extends StatelessWidget {
+  const _FieldOverviewCard({
+    required this.terrenos,
+    required this.area,
+    required this.actividades,
+    required this.enProceso,
+    required this.diagnosticos,
+  });
+
+  final int terrenos;
+  final double? area;
+  final int? actividades;
+  final int enProceso;
+  final int? diagnosticos;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final cards = [
+        _OverviewMetric(
+          icon: Icons.landscape_outlined,
+          value: '$terrenos',
+          title: 'Parcelas',
+          detail: area == null ? null : '${area!.toStringAsFixed(1)} ha',
+        ),
+        _OverviewMetric(
+          icon: Icons.assignment_outlined,
+          value: actividades?.toString() ?? '—',
+          title: 'Actividades',
+          detail: actividades == null ? null : '$enProceso en proceso',
+        ),
+        _OverviewMetric(
+          icon: Icons.document_scanner_outlined,
+          value: diagnosticos?.toString() ?? '—',
+          title: 'Diagnósticos',
+          detail: diagnosticos == null ? null : 'Guardados',
+        ),
+      ];
+      if (constraints.maxWidth < 315 ||
+          MediaQuery.textScalerOf(context).scale(13) > 19) {
+        return Column(
+          spacing: 8,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: cards,
+        );
+      }
+      return IntrinsicHeight(
+        child: Row(
+          spacing: 8,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [for (final card in cards) Expanded(child: card)],
+        ),
+      );
+    },
+  );
 }
 
 class _OverviewMetric extends StatelessWidget {
-  const _OverviewMetric({required this.value, required this.label});
+  const _OverviewMetric({
+    required this.icon,
+    required this.value,
+    required this.title,
+    this.detail,
+  });
 
+  final IconData icon;
   final String value;
-  final String label;
+  final String title;
+  final String? detail;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            child: Text(
-              value,
-              key: ValueKey(value),
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.primary,
-                fontSize: 21,
-                height: 1,
-                fontWeight: FontWeight.w900,
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 5,
+          children: [
+            Icon(icon, size: 20, color: theme.colorScheme.primary),
+            Text(title, style: theme.textTheme.labelSmall),
+            AnimatedSwitcher(
+              duration: AgroVidaMotion.duration(context, AgroVidaMotion.state),
+              child: Text(
+                value,
+                key: ValueKey(value),
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              fontSize: 11,
-              height: 1.2,
-            ),
-          ),
-        ],
+            if (detail != null)
+              Text(
+                detail!,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+          ],
+        ),
       ),
     );
-  }
-}
-
-class _MetricDivider extends StatelessWidget {
-  const _MetricDivider({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(width: 1, height: 43, color: color);
   }
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.title});
+  const _SectionTitle({required this.title, this.action});
 
   final String title;
+  final VoidCallback? action;
 
   @override
-  Widget build(BuildContext context) {
-    return Text(
-      title,
-      style: Theme.of(
-        context,
-      ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-    );
-  }
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+      ),
+      if (action != null)
+        TextButton(onPressed: action, child: const Text('Ver más')),
+    ],
+  );
 }

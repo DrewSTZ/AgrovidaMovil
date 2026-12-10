@@ -29,14 +29,35 @@ void main() {
 
     await store.actualizarEstado(
       store.actividades.single,
-      EstadoActividad.realizada,
+      EstadoActividad.completada,
     );
-    expect(store.actividades.single.estado, EstadoActividad.realizada);
+    expect(store.actividades.single.estado, EstadoActividad.completada);
+
+    final almacenada = store.actividades.single.toMap();
+    expect(almacenada['estado'], 'COMPLETADA');
+    expect(
+      Actividad.fromMap({...almacenada, 'estado': 'realizada'}).estado,
+      EstadoActividad.completada,
+    );
 
     await store.eliminar(store.actividades.single.id!);
     expect(store.actividades, isEmpty);
 
     store.dispose();
+  });
+
+  test('interpreta los estados de actividades del servidor', () {
+    const estados = {
+      'PENDIENTE': EstadoActividad.pendiente,
+      'ASIGNADA': EstadoActividad.asignada,
+      'EN_PROCESO': EstadoActividad.enProceso,
+      'COMPLETADA': EstadoActividad.completada,
+      'CANCELADA': EstadoActividad.cancelada,
+    };
+    for (final entrada in estados.entries) {
+      expect(EstadoActividadLabel.fromValue(entrada.key), entrada.value);
+    }
+    expect(EstadoActividadLabel.fromValue(null), EstadoActividad.desconocido);
   });
 }
 

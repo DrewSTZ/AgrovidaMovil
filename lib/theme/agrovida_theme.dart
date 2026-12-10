@@ -1,25 +1,40 @@
 import 'package:flutter/material.dart';
 
+import 'agrovida_motion.dart';
+
 abstract final class AgroVidaColors {
   static const primary = Color(0xFF14452F);
-  static const dark = Color(0xFF0E3322);
-  static const sage = Color(0xFFDCE8DF);
-  static const lightGreen = Color(0xFFEAF1EB);
-  static const background = Color(0xFFF6F7F5);
-  static const ink = Color(0xFF14231B);
-  static const muted = Color(0xFF55655B);
-  static const line = Color(0xFFD7DFD9);
-  static const lineSoft = Color(0xFFE5EAE6);
-  static const success = Color(0xFF1E7B4B);
-  static const successBackground = Color(0xFFE8F4EB);
-  static const warning = Color(0xFF9A5B00);
-  static const warningBackground = Color(0xFFFFF1D6);
-  static const error = Color(0xFFB3261E);
-  static const errorBackground = Color(0xFFFDE7E5);
+  static const dark = Color(0xFF033823);
+  static const sage = Color(0xFFCBEAD7);
+  static const lightGreen = Color(0xFFF1F3EE);
+  static const background = Color(0xFFF7F8F5);
+  static const ink = Color(0xFF191C1A);
+  static const muted = Color(0xFF414943);
+  static const line = Color(0xFFC0C9C1);
+  static const lineSoft = Color(0xFFE5E7E2);
+  static const success = Color(0xFF1E6B45);
+  static const successBackground = Color(0xFFD6F2E1);
+  static const warning = Color(0xFF8C5A00);
+  static const warningBackground = Color(0xFFFDECC8);
+  static const offline = Color(0xFF4A5550);
+  static const offlineBackground = Color(0xFFE3E7E4);
+  static const error = Color(0xFFBA1A1A);
+  static const errorBackground = Color(0xFFFFDAD6);
 }
 
 abstract final class AgroVidaTheme {
   static const radius = 12.0;
+  static const cardRadius = 16.0;
+  static const largeRadius = 24.0;
+  static const pageMargin = 16.0;
+  static const headingFont = 'Geist';
+  static const bodyFont = 'Source Sans 3';
+  static const codeFont = 'Source Code Pro';
+  static const _buttonText = TextStyle(
+    fontFamily: bodyFont,
+    fontSize: 14,
+    fontWeight: FontWeight.w700,
+  );
 
   static ThemeData get light {
     const colors = ColorScheme(
@@ -41,6 +56,10 @@ abstract final class AgroVidaTheme {
       errorContainer: AgroVidaColors.errorBackground,
       onErrorContainer: Color(0xFF6F160F),
       surface: Colors.white,
+      surfaceContainerLow: AgroVidaColors.lightGreen,
+      surfaceContainer: Color(0xFFEBEDE8),
+      surfaceContainerHigh: Color(0xFFE5E7E2),
+      surfaceContainerHighest: Color(0xFFDFE1DC),
       onSurface: AgroVidaColors.ink,
       onSurfaceVariant: AgroVidaColors.muted,
       outline: AgroVidaColors.line,
@@ -54,38 +73,41 @@ abstract final class AgroVidaTheme {
     );
 
     const baseTextTheme = TextTheme(
+      displaySmall: TextStyle(
+        fontFamily: headingFont,
+        fontSize: 28,
+        height: 1.2,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.5,
+      ),
       headlineSmall: TextStyle(
-        fontSize: 22,
-        height: 1.18,
-        fontWeight: FontWeight.w800,
+        fontFamily: headingFont,
+        fontSize: 24,
+        height: 1.25,
+        fontWeight: FontWeight.w700,
         letterSpacing: -0.35,
       ),
       titleLarge: TextStyle(
-        fontSize: 22,
-        height: 1.2,
-        fontWeight: FontWeight.w800,
+        fontFamily: headingFont,
+        fontSize: 20,
+        height: 1.3,
+        fontWeight: FontWeight.w700,
         letterSpacing: -0.3,
       ),
       titleMedium: TextStyle(
+        fontFamily: headingFont,
         fontSize: 16,
         height: 1.25,
         fontWeight: FontWeight.w800,
       ),
       titleSmall: TextStyle(
+        fontFamily: headingFont,
         fontSize: 15,
         height: 1.25,
         fontWeight: FontWeight.w800,
       ),
-      bodyLarge: TextStyle(
-        fontSize: 15,
-        height: 1.4,
-        fontWeight: FontWeight.w500,
-      ),
-      bodyMedium: TextStyle(
-        fontSize: 14,
-        height: 1.4,
-        fontWeight: FontWeight.w500,
-      ),
+      bodyLarge: TextStyle(fontSize: 16, height: 1.5),
+      bodyMedium: TextStyle(fontSize: 14, height: 1.4),
       bodySmall: TextStyle(
         fontSize: 13,
         height: 1.35,
@@ -99,6 +121,7 @@ abstract final class AgroVidaTheme {
     final base = ThemeData(
       useMaterial3: true,
       colorScheme: colors,
+      fontFamily: bodyFont,
       scaffoldBackgroundColor: AgroVidaColors.background,
       textTheme: baseTextTheme.apply(
         bodyColor: AgroVidaColors.ink,
@@ -110,11 +133,20 @@ abstract final class AgroVidaTheme {
     final roundedRectangle = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(radius),
     );
-    final outlinedRectangle = roundedRectangle.copyWith(
+    final outlinedRectangle = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(cardRadius),
       side: const BorderSide(color: AgroVidaColors.line),
     );
 
     return base.copyWith(
+      pageTransitionsTheme: PageTransitionsTheme(
+        builders: {
+          ...base.pageTransitionsTheme.builders,
+          TargetPlatform.android: const AgroVidaPageTransitions(),
+          TargetPlatform.windows: const AgroVidaPageTransitions(),
+          TargetPlatform.linux: const AgroVidaPageTransitions(),
+        },
+      ),
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.white,
         foregroundColor: AgroVidaColors.ink,
@@ -123,19 +155,22 @@ abstract final class AgroVidaTheme {
         scrolledUnderElevation: 0,
         centerTitle: false,
         titleTextStyle: TextStyle(
+          fontFamily: headingFont,
           color: AgroVidaColors.ink,
-          fontSize: 18,
+          fontSize: 20,
           fontWeight: FontWeight.w800,
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        height: 70,
+        height: 68,
         backgroundColor: Colors.white,
         elevation: 0,
-        indicatorColor: Colors.transparent,
+        indicatorColor: AgroVidaColors.sage,
+        indicatorShape: const StadiumBorder(),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => TextStyle(
+            fontFamily: bodyFont,
             color: states.contains(WidgetState.selected)
                 ? AgroVidaColors.primary
                 : AgroVidaColors.muted,
@@ -163,7 +198,7 @@ abstract final class AgroVidaTheme {
           disabledBackgroundColor: const Color(0xFFA8BCAF),
           disabledForegroundColor: Colors.white,
           shape: roundedRectangle,
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+          textStyle: _buttonText,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -173,14 +208,14 @@ abstract final class AgroVidaTheme {
           foregroundColor: AgroVidaColors.primary,
           side: const BorderSide(color: AgroVidaColors.primary, width: 1.2),
           shape: roundedRectangle,
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+          textStyle: _buttonText,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           minimumSize: const Size(48, 48),
           foregroundColor: AgroVidaColors.primary,
-          textStyle: const TextStyle(fontWeight: FontWeight.w800),
+          textStyle: _buttonText,
           shape: roundedRectangle,
         ),
       ),
@@ -193,7 +228,7 @@ abstract final class AgroVidaTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white,
+        fillColor: AgroVidaColors.lightGreen,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
           vertical: 16,
@@ -293,14 +328,18 @@ abstract final class AgroVidaTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(largeRadius),
+        ),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(largeRadius),
+          ),
         ),
       ),
     );

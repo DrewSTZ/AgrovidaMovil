@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../data/auth_repository.dart';
+import '../theme/agrovida_motion.dart';
+import '../theme/agrovida_theme.dart';
 import 'password_recovery_page.dart';
 
 class LoginPage extends StatefulWidget {
@@ -19,21 +21,18 @@ class LoginPage extends StatefulWidget {
   State<LoginPage> createState() => _LoginPageState();
 }
 
-class _LoginPageState extends State<LoginPage>
-    with SingleTickerProviderStateMixin {
-  static const _green = Color(0xFF14452F);
+class _LoginPageState extends State<LoginPage> {
   static const _systemUiStyle = SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
-    statusBarBrightness: Brightness.dark,
-    statusBarIconBrightness: Brightness.light,
+    statusBarBrightness: Brightness.light,
+    statusBarIconBrightness: Brightness.dark,
     systemStatusBarContrastEnforced: false,
-    systemNavigationBarColor: Color(0xFFF6F7F5),
+    systemNavigationBarColor: AgroVidaColors.background,
     systemNavigationBarDividerColor: Colors.transparent,
     systemNavigationBarIconBrightness: Brightness.dark,
     systemNavigationBarContrastEnforced: false,
   );
 
-  late final AnimationController _entranceController;
   final _formKey = GlobalKey<FormState>();
   final _usuarioController = TextEditingController();
   final _contrasenaController = TextEditingController();
@@ -43,25 +42,7 @@ class _LoginPageState extends State<LoginPage>
   String? _loginError;
 
   @override
-  void initState() {
-    super.initState();
-    _entranceController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1050),
-    )..forward();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _entranceController.value = 1;
-    }
-  }
-
-  @override
   void dispose() {
-    _entranceController.dispose();
     _usuarioController.dispose();
     _contrasenaController.dispose();
     super.dispose();
@@ -72,69 +53,27 @@ class _LoginPageState extends State<LoginPage>
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: _systemUiStyle,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF6F7F5),
         body: SafeArea(
-          top: false,
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final compact = constraints.maxHeight < 760;
+              final compact = constraints.maxHeight < 720;
               return SingleChildScrollView(
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                  child: Column(
-                    children: [
-                      Container(
-                        width: double.infinity,
-                        padding: EdgeInsets.fromLTRB(
-                          24,
-                          MediaQuery.paddingOf(context).top +
-                              (compact ? 30 : 52),
-                          24,
-                          compact ? 34 : 44,
-                        ),
-                        decoration: const BoxDecoration(
-                          color: _green,
-                          borderRadius: BorderRadius.vertical(
-                            bottom: Radius.circular(28),
-                          ),
-                        ),
-                        child: _EntranceTransition(
-                          animation: _interval(0, 0.5),
-                          offset: 18,
-                          child: _buildBrand(compact),
-                        ),
+                padding: EdgeInsets.fromLTRB(16, compact ? 18 : 38, 16, 24),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: AgroVidaEntrance(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 22,
+                        children: [
+                          _buildBrand(context),
+                          _buildLoginCard(context, compact),
+                        ],
                       ),
-                      Transform.translate(
-                        offset: const Offset(0, -22),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 460),
-                              child: _EntranceTransition(
-                                animation: _interval(0.18, 0.82),
-                                offset: 28,
-                                child: _buildLoginCard(context, compact),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                        child: Text(
-                          'Acceso seguro · AgroVida',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                              ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               );
@@ -145,59 +84,42 @@ class _LoginPageState extends State<LoginPage>
     );
   }
 
-  Animation<double> _interval(double begin, double end) {
-    return CurvedAnimation(
-      parent: _entranceController,
-      curve: Interval(begin, end, curve: Curves.easeOutCubic),
-    );
-  }
-
-  Widget _buildBrand(bool compact) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildBrand(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Row(
+      spacing: 12,
       children: [
-        Container(
-          width: compact ? 54 : 60,
-          height: compact ? 54 : 60,
-          padding: const EdgeInsets.all(8),
+        DecoratedBox(
           decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(30),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.3),
-              width: 1.5,
+            color: colors.primary,
+            borderRadius: BorderRadius.circular(AgroVidaTheme.cardRadius),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Image.asset(
+              'assets/branding/agrovida_logo.png',
+              width: 38,
+              height: 38,
+              semanticLabel: 'Logo de AgroVida',
             ),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x33000000),
-                blurRadius: 24,
-                offset: Offset(0, 12),
+          ),
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'AgroVida',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: colors.primary,
+                ),
+              ),
+              Text(
+                'Agricultura de precisión',
+                style: theme.textTheme.bodySmall,
               ),
             ],
-          ),
-          child: Image.asset(
-            'assets/branding/agrovida_logo.png',
-            fit: BoxFit.contain,
-            semanticLabel: 'Logo de AgroVida',
-          ),
-        ),
-        const SizedBox(height: 14),
-        Text(
-          'AgroVida',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: compact ? 28 : 32,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.8,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Agricultura de precisión',
-          textAlign: TextAlign.left,
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.78),
-            fontSize: 14,
           ),
         ),
       ],
@@ -209,7 +131,7 @@ class _LoginPageState extends State<LoginPage>
       color: Colors.white,
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AgroVidaTheme.largeRadius),
         side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       clipBehavior: Clip.antiAlias,
@@ -226,14 +148,14 @@ class _LoginPageState extends State<LoginPage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
+                Text(
                   'Iniciar sesión',
-                  style: TextStyle(
-                    color: Color(0xFF102219),
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.4,
-                  ),
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Accede a tus parcelas, actividades y diagnósticos de campo.',
+                  style: Theme.of(context).textTheme.bodyMedium,
                 ),
                 SizedBox(height: compact ? 20 : 26),
                 TextFormField(
@@ -275,7 +197,10 @@ class _LoginPageState extends State<LoginPage>
                                   () => _hidePassword = !_hidePassword,
                                 ),
                           icon: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 180),
+                            duration: AgroVidaMotion.duration(
+                              context,
+                              AgroVidaMotion.state,
+                            ),
                             transitionBuilder: (child, animation) =>
                                 FadeTransition(
                                   opacity: animation,
@@ -292,7 +217,10 @@ class _LoginPageState extends State<LoginPage>
                       ),
                 ),
                 AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 180),
+                  duration: AgroVidaMotion.duration(
+                    context,
+                    AgroVidaMotion.state,
+                  ),
                   child: _loginError == null
                       ? const SizedBox.shrink(key: ValueKey('without-error'))
                       : Padding(
@@ -360,7 +288,10 @@ class _LoginPageState extends State<LoginPage>
                     ),
                   ),
                   child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
+                    duration: AgroVidaMotion.duration(
+                      context,
+                      AgroVidaMotion.state,
+                    ),
                     transitionBuilder: (child, animation) => FadeTransition(
                       opacity: animation,
                       child: ScaleTransition(scale: animation, child: child),
@@ -478,35 +409,6 @@ class _LoginPageState extends State<LoginPage>
         builder: (context) =>
             PasswordRecoveryPage(initialEmail: _usuarioController.text.trim()),
       ),
-    );
-  }
-}
-
-class _EntranceTransition extends StatelessWidget {
-  const _EntranceTransition({
-    required this.animation,
-    required this.child,
-    required this.offset,
-  });
-
-  final Animation<double> animation;
-  final Widget child;
-  final double offset;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: animation,
-      child: child,
-      builder: (context, child) {
-        return Opacity(
-          opacity: animation.value,
-          child: Transform.translate(
-            offset: Offset(0, offset * (1 - animation.value)),
-            child: child,
-          ),
-        );
-      },
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'package:agrovida_movil/data/parcela_repository.dart';
 import 'package:agrovida_movil/data/terreno_repository.dart';
+import 'package:agrovida_movil/models/asignado_parcela.dart';
 import 'package:agrovida_movil/models/terreno.dart';
 import 'package:agrovida_movil/state/terreno_store.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,7 +17,7 @@ void main() {
       creadoEn: DateTime(2026, 8, 1),
     );
 
-    await store.cargar();
+    await store.configurarTrabajador(workerPublicId: 'worker-a');
     await store.crear(original);
     expect(store.terrenos, hasLength(1));
     expect(store.terrenos.single.nombre, 'Parcela Norte');
@@ -36,10 +37,12 @@ void main() {
     () async {
       final repository = _MemoryTerrenoRepository();
       await repository.crear(_terreno('Local A', 'worker-a', 'parcela-a'));
+      await repository.crear(_terreno('Reasignada', 'worker-a', 'parcela-3'));
       await repository.crear(_terreno('Local B', 'worker-b', 'parcela-b'));
       final remote = _MemoryParcelaSyncRepository([
         _terreno('Servidor A', 'worker-a', 'parcela-a'),
         _terreno('Nueva A', 'worker-a', 'parcela-a-2'),
+        _terreno('No asignada a A', 'worker-c', 'parcela-c'),
       ]);
       final store = TerrenoStore(repository);
 
@@ -58,20 +61,80 @@ void main() {
         isTrue,
       );
 
+      await store.configurarTrabajador(workerPublicId: ' ');
+      await store.cargar();
+      expect(store.terrenos, isEmpty);
+
       await store.configurarTrabajador(workerPublicId: 'worker-b');
 
       expect(store.terrenos, hasLength(1));
       expect(store.terrenos.single.nombre, 'Local B');
-      expect(await repository.obtenerTodos(), hasLength(3));
+      await store.configurarTrabajador(workerPublicId: 'worker-a');
+      expect(store.terrenos.map((item) => item.nombre), {
+        'Servidor A',
+        'Nueva A',
+      });
+      expect(await repository.obtenerTodos(), hasLength(4));
       store.dispose();
+    },
+  );
+
+  test(
+    'el catálogo del administrador no da acceso a una cuenta de campo',
+    () async {
+      final asignada = _terreno(
+        'Asignada a la cuenta',
+        'worker-a',
+        'propia',
+        asignados: const [AsignadoParcela(publicId: 'worker-a')],
+      );
+      final otra = _terreno(
+        'Asignada a otra cuenta',
+        'worker-a',
+        'ajena',
+        asignados: const [AsignadoParcela(publicId: 'worker-b')],
+      );
+      final sinEquipo = _terreno('Catálogo general', 'worker-a', 'general');
+      final remote = _MemoryParcelaSyncRepository([asignada, otra, sinEquipo]);
+      final store = TerrenoStore(_MemoryTerrenoRepository());
+      addTearDown(store.dispose);
+
+      await store.configurarTrabajador(
+        workerPublicId: 'worker-a',
+        esAdministrador: true,
+        remoteRepository: remote,
+      );
+      expect(store.terrenos.map((terreno) => terreno.parcelaPublicId), {
+        'propia',
+        'ajena',
+        'general',
+      });
+
+      await store.configurarTrabajador(workerPublicId: 'worker-a');
+      expect(store.terrenos.single.parcelaPublicId, 'propia');
+
+      await store.configurarTrabajador(
+        workerPublicId: 'worker-a',
+        remoteRepository: remote,
+      );
+      expect(store.terrenos.map((terreno) => terreno.parcelaPublicId), {
+        'propia',
+        'general',
+      });
     },
   );
 }
 
-Terreno _terreno(String nombre, String workerId, String parcelaId) {
+Terreno _terreno(
+  String nombre,
+  String workerId,
+  String parcelaId, {
+  List<AsignadoParcela>? asignados,
+}) {
   return Terreno(
     parcelaPublicId: parcelaId,
     trabajadorPublicId: workerId,
+    trabajadoresAsignados: asignados,
     nombre: nombre,
     propietario: 'Andree',
     latitud: 14.0,
@@ -86,6 +149,7 @@ class _MemoryTerrenoRepository
         TerrenoPorTrabajadorRepository,
         TerrenoSyncRepository {
   final List<Terreno> _items = [];
+  final Set<int> _ocultos = {};
   int _nextId = 1;
 
   @override
@@ -112,7 +176,11 @@ class _MemoryTerrenoRepository
   @override
   Future<List<Terreno>> obtenerPorTrabajador(String workerPublicId) async {
     return _items
-        .where((item) => item.trabajadorPublicId == workerPublicId)
+        .where(
+          (item) =>
+              item.trabajadorPublicId == workerPublicId &&
+              !_ocultos.contains(item.id),
+        )
         .toList();
   }
 
@@ -121,6 +189,15 @@ class _MemoryTerrenoRepository
     String workerPublicId,
     List<Terreno> terrenos,
   ) async {
+    _ocultos.addAll(
+      _items
+          .where(
+            (item) =>
+                item.trabajadorPublicId == workerPublicId &&
+                item.parcelaPublicId.isNotEmpty,
+          )
+          .map((item) => item.id!),
+    );
     for (final terreno in terrenos) {
       final index = _items.indexWhere(
         (item) =>
@@ -130,6 +207,7 @@ class _MemoryTerrenoRepository
       if (index < 0) {
         await crear(terreno.copyWith(trabajadorPublicId: workerPublicId));
       } else {
+        _ocultos.remove(_items[index].id);
         _items[index] = terreno.copyWith(
           id: _items[index].id,
           trabajadorPublicId: workerPublicId,

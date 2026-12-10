@@ -6,8 +6,12 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
-  test('conserva el publicId del trabajador devuelto por el login', () {
+  test('conserva el UUID del trabajador y el token devueltos por el login', () {
+    const token =
+        '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
     final user = AuthenticatedUser.fromLoginData(const {
+      'accessToken': token,
+      'tokenType': 'Bearer',
       'user': {
         'publicId': 'usuario-publico-1',
         'username': 'juan',
@@ -20,6 +24,7 @@ void main() {
     }, fallbackIdentifier: 'juan@gmail.com');
 
     expect(user.workerPublicId, '9b7952be-8a55-4ae1-a609-b3ee2f79e593');
+    expect(user.accessToken, token);
   });
 
   test('envía exactamente usuario y contrasena como JSON', () async {

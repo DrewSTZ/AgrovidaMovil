@@ -20,6 +20,8 @@ void main() {
       const user = AuthenticatedUser(
         publicId: 'usuario-publico-1',
         workerPublicId: 'trabajador-publico-1',
+        accessToken:
+            '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
         username: 'juan',
         email: 'juan@gmail.com',
         names: 'Juan',
@@ -32,6 +34,7 @@ void main() {
 
       expect(restored?.publicId, user.publicId);
       expect(restored?.workerPublicId, user.workerPublicId);
+      expect(restored?.accessToken, user.accessToken);
       expect(restored?.email, user.email);
       expect(restored?.displayName, 'Juan Pérez');
 

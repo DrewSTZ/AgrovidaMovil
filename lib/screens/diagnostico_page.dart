@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../data/auth_repository.dart';
 import '../data/diagnostico_repository.dart';
+import '../data/diagnosticos_local.dart';
 import '../models/banana_diagnosis.dart';
 import '../models/banana_leaf_validation.dart';
 import '../models/terreno.dart';
@@ -13,11 +14,17 @@ import '../services/banana_diagnosis_service.dart';
 import '../services/banana_leaf_validator.dart';
 import '../services/image_quality_analyzer.dart';
 import '../services/lost_image_recovery.dart';
+import '../state/diagnosticos_offline.dart';
 import '../state/terreno_store.dart';
+import '../theme/agrovida_format.dart';
+import '../theme/agrovida_motion.dart';
+import '../theme/agrovida_theme.dart';
+import '../widgets/agrovida_badge.dart';
 import '../widgets/app_section_header.dart';
 import '../widgets/expandable_photo.dart';
 
 part 'diagnostico/diagnostico_header.dart';
+part 'diagnostico/diagnostico_guardados.dart';
 part 'diagnostico/diagnostico_capture.dart';
 part 'diagnostico/diagnostico_quality.dart';
 part 'diagnostico/diagnostico_result.dart';
@@ -66,11 +73,22 @@ class _DiagnosticoPageState extends State<DiagnosticoPage> {
   bool _isUploading = false;
   bool _uploadSucceeded = false;
   bool _wasRecovered = false;
+  bool _usedFallbackAnalysis = false;
   String? _errorMessage;
   String? _uploadMessage;
+  String? _registroLocalId;
   String? _selectedParcelaPublicId;
   String _imageOrigin = 'GALERIA';
   DateTime? _capturedAt;
+
+  DiagnosticosOffline? get _guardados => switch (widget.apiRepository) {
+    final DiagnosticosOffline repositorio => repositorio,
+    _ => null,
+  };
+
+  void _actualizarGuardados() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
@@ -82,6 +100,7 @@ class _DiagnosticoPageState extends State<DiagnosticoPage> {
     _ownsLeafValidator = widget.leafValidator == null;
     _leafValidator = widget.leafValidator ?? TfliteBananaLeafValidator();
     widget.terrenoStore?.addListener(_onTerrenosChanged);
+    _guardados?.addListener(_actualizarGuardados);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _recoverLostImage();
     });
@@ -94,11 +113,18 @@ class _DiagnosticoPageState extends State<DiagnosticoPage> {
       oldWidget.terrenoStore?.removeListener(_onTerrenosChanged);
       widget.terrenoStore?.addListener(_onTerrenosChanged);
     }
+    if (oldWidget.apiRepository != widget.apiRepository) {
+      if (oldWidget.apiRepository case final DiagnosticosOffline anterior) {
+        anterior.removeListener(_actualizarGuardados);
+      }
+      _guardados?.addListener(_actualizarGuardados);
+    }
   }
 
   @override
   void dispose() {
     widget.terrenoStore?.removeListener(_onTerrenosChanged);
+    _guardados?.removeListener(_actualizarGuardados);
     if (_ownsDiagnosisAnalyzer) {
       _diagnosisAnalyzer.close();
     }
@@ -110,6 +136,11 @@ class _DiagnosticoPageState extends State<DiagnosticoPage> {
 
   @override
   Widget build(BuildContext context) {
+    final guardados = _guardados;
+    final pendientes = guardados?.cantidadPendientes ?? 0;
+    final registro = _registroLocalId == null
+        ? null
+        : guardados?.obtener(_registroLocalId!);
     final terrenosDisponibles = _terrenosDisponibles();
     final selectedParcelaPublicId =
         terrenosDisponibles.any(
@@ -149,8 +180,22 @@ class _DiagnosticoPageState extends State<DiagnosticoPage> {
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
               children: [
+                if (guardados != null)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: () =>
+                          mostrarDiagnosticosGuardados(context, guardados),
+                      icon: const Icon(Icons.folder_outlined),
+                      label: Text(switch (pendientes) {
+                        0 => 'Diagnósticos guardados',
+                        1 => 'Diagnósticos guardados (1 pendiente)',
+                        _ => 'Diagnósticos guardados ($pendientes pendientes)',
+                      }),
+                    ),
+                  ),
                 _DiagnosisProgress(currentStep: currentStep),
                 const SizedBox(height: 18),
                 _DiagnosisParcelSelector(
@@ -180,9 +225,12 @@ class _DiagnosticoPageState extends State<DiagnosticoPage> {
                   const SizedBox(height: 14),
                   const _PrivacyNotice(),
                 ] else ...[
-                  _ImagePreview(
-                    image: _selectedImage!,
-                    isAnalyzing: _isAnalyzing,
+                  AgroVidaEntrance(
+                    key: ValueKey(_selectedImage!.path),
+                    child: _ImagePreview(
+                      image: _selectedImage!,
+                      isAnalyzing: _isAnalyzing,
+                    ),
                   ),
                   const SizedBox(height: 14),
                   if (_wasRecovered) ...[
@@ -195,17 +243,31 @@ class _DiagnosticoPageState extends State<DiagnosticoPage> {
                     if (_qualityResult != null) ...[
                       if (_diagnosisResult != null &&
                           _qualityResult!.isAcceptable)
-                        const _QualityChecksSummary()
+                        _QualityChecksSummary(result: _qualityResult!)
                       else
                         _QualityResultCard(result: _qualityResult!),
                     ],
                     if (_leafValidationResult != null) ...[
                       const SizedBox(height: 12),
-                      _LeafValidationCard(result: _leafValidationResult!),
+                      _LeafValidationCard(
+                        result: _leafValidationResult!,
+                        fallbackCompleted: _usedFallbackAnalysis,
+                        isAnalyzing: _isAnalyzing,
+                        onTryFallback:
+                            !_leafValidationResult!.isBananaLeaf &&
+                                !_usedFallbackAnalysis
+                            ? _confirmAndRunFallback
+                            : null,
+                      ),
                     ],
                     if (_diagnosisResult != null) ...[
                       const SizedBox(height: 12),
-                      _DiagnosisResultCard(result: _diagnosisResult!),
+                      AgroVidaEntrance(
+                        child: _DiagnosisResultCard(
+                          result: _diagnosisResult!,
+                          isFallback: _usedFallbackAnalysis,
+                        ),
+                      ),
                     ],
                     if (_diagnosisResult != null &&
                         _leafValidationResult?.isBananaLeaf == true) ...[
@@ -214,7 +276,8 @@ class _DiagnosticoPageState extends State<DiagnosticoPage> {
                         selectedTerreno: selectedTerreno,
                         isUploading: _isUploading,
                         uploadSucceeded: _uploadSucceeded,
-                        message: _uploadMessage,
+                        message: registro?.estado.etiqueta ?? _uploadMessage,
+                        guardadoLocal: guardados != null,
                         onSave: _saveDiagnosis,
                       ),
                     ],
@@ -224,7 +287,7 @@ class _DiagnosticoPageState extends State<DiagnosticoPage> {
                     children: [
                       Expanded(
                         child: OutlinedButton.icon(
-                          onPressed: _isAnalyzing
+                          onPressed: _isAnalyzing || _isUploading
                               ? null
                               : () => _pickAndAnalyze(ImageSource.gallery),
                           icon: const Icon(Icons.photo_library_outlined),
@@ -237,7 +300,7 @@ class _DiagnosticoPageState extends State<DiagnosticoPage> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: FilledButton.icon(
-                          onPressed: _isAnalyzing
+                          onPressed: _isAnalyzing || _isUploading
                               ? null
                               : () => _pickAndAnalyze(ImageSource.camera),
                           icon: const Icon(Icons.camera_alt_outlined),
@@ -357,10 +420,12 @@ class _DiagnosticoPageState extends State<DiagnosticoPage> {
       _leafValidationResult = null;
       _errorMessage = null;
       _uploadMessage = null;
+      _registroLocalId = null;
       _isAnalyzing = true;
       _isUploading = false;
       _uploadSucceeded = false;
       _wasRecovered = wasRecovered;
+      _usedFallbackAnalysis = false;
       _imageOrigin = origin;
       _capturedAt = DateTime.now();
     });
@@ -388,6 +453,73 @@ class _DiagnosticoPageState extends State<DiagnosticoPage> {
       _diagnosisResult = diagnosisResult;
       _isAnalyzing = false;
     });
+  }
+
+  Future<void> _confirmAndRunFallback() async {
+    final image = _selectedImage;
+    final validation = _leafValidationResult;
+    if (image == null ||
+        validation == null ||
+        validation.isBananaLeaf ||
+        _isAnalyzing ||
+        _usedFallbackAnalysis) {
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.fact_check_outlined),
+        title: const Text('¿Es una hoja de banano?'),
+        content: const Text(
+          'La validación automática no pudo confirmarla. Continúa únicamente '
+          'si reconoces que la fotografía sí muestra una hoja de banano. El '
+          'resultado se presentará como orientativo y no concluyente.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            key: const ValueKey('diagnosis-fallback-confirm-button'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Sí, analizar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _isAnalyzing = true;
+      _errorMessage = null;
+      _uploadMessage = null;
+    });
+    try {
+      final bytes = await image.readAsBytes();
+      final rawResult = await _diagnosisAnalyzer.analyze(bytes);
+      if (!mounted || image.path != _selectedImage?.path) return;
+      setState(() {
+        _diagnosisResult = BananaDiagnosisResult(
+          label: BananaDiagnosisLabel.noConcluyente,
+          predictedLabel: rawResult.predictedLabel,
+          confidence: rawResult.confidence,
+          probabilities: rawResult.probabilities,
+          modelVersion: rawResult.modelVersion,
+          elapsed: rawResult.elapsed,
+        );
+        _usedFallbackAnalysis = true;
+        _isAnalyzing = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isAnalyzing = false;
+        _errorMessage =
+            'No se pudo completar el análisis alternativo. Intenta con otra fotografía.';
+      });
+    }
   }
 
   List<Terreno> _terrenosDisponibles() {
@@ -425,6 +557,9 @@ class _DiagnosticoPageState extends State<DiagnosticoPage> {
     final diagnosis = _diagnosisResult;
     final leafValidation = _leafValidationResult;
     final parcelaPublicId = _selectedParcelaPublicId?.trim() ?? '';
+    final parcela = _terrenosDisponibles()
+        .where((terreno) => terreno.parcelaPublicId.trim() == parcelaPublicId)
+        .firstOrNull;
 
     if (repository == null) {
       setState(() {
@@ -440,7 +575,7 @@ class _DiagnosticoPageState extends State<DiagnosticoPage> {
       });
       return;
     }
-    if (parcelaPublicId.isEmpty) {
+    if (parcela == null) {
       setState(
         () => _uploadMessage = 'Selecciona la parcela de esta fotografía.',
       );
@@ -452,24 +587,33 @@ class _DiagnosticoPageState extends State<DiagnosticoPage> {
       _isUploading = true;
       _uploadMessage = null;
     });
-    final result = await repository.crear(
-      DiagnosticoUpload(
-        workerPublicId: user.workerPublicId,
-        parcelaPublicId: parcelaPublicId,
-        imagePath: image.path,
-        imageName: image.name,
-        origin: _imageOrigin,
-        capturedAt: _capturedAt ?? DateTime.now(),
-        diagnosis: diagnosis,
-        leafValidation: leafValidation,
-        confidenceThreshold: TfliteBananaDiagnosisService.confidenceThreshold,
-      ),
-    );
-    if (!mounted) return;
-    setState(() {
-      _isUploading = false;
-      _uploadSucceeded = result.isSuccess;
-      _uploadMessage = result.message;
-    });
+    try {
+      final result = await repository.crear(
+        DiagnosticoUpload(
+          workerPublicId: user.workerPublicId,
+          parcelaPublicId: parcelaPublicId,
+          parcelaNombre: parcela.nombre,
+          imagePath: image.path,
+          imageName: image.name,
+          origin: _imageOrigin,
+          capturedAt: _capturedAt ?? DateTime.now(),
+          diagnosis: diagnosis,
+          leafValidation: leafValidation,
+          confidenceThreshold: TfliteBananaDiagnosisService.confidenceThreshold,
+        ),
+      );
+      if (!mounted || !identical(widget.apiRepository, repository)) return;
+      setState(() {
+        _uploadSucceeded = result.isSuccess;
+        _uploadMessage = result.message;
+        _registroLocalId = result.registroLocalId;
+      });
+    } on Exception {
+      if (mounted) {
+        setState(() => _uploadMessage = 'No se pudo guardar el diagnóstico.');
+      }
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
+    }
   }
 }

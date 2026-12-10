@@ -4,16 +4,23 @@ import 'package:flutter/material.dart';
 
 import '../data/actividad_repository.dart';
 import '../data/auth_repository.dart';
-import '../data/evidencia_local_storage.dart';
 import '../data/observacion_repository.dart';
 import '../models/actividad.dart';
+import '../models/asignado_parcela.dart';
 import '../models/observacion.dart';
 import '../models/terreno.dart';
+import '../models/trabajador_asignable.dart';
 import '../state/actividad_store.dart';
 import '../state/observacion_store.dart';
-import '../widgets/actividad_form_dialog.dart';
+import '../state/terreno_creation.dart';
+import '../theme/agrovida_motion.dart';
+import '../theme/agrovida_theme.dart';
+import '../widgets/agrovida_badge.dart';
+import '../widgets/parcel_shape_thumbnail.dart';
+import '../widgets/trabajadores_asignables_dialog.dart';
 
 part 'terreno_detalle/terreno_summary.dart';
+part 'terreno_detalle/terreno_equipo.dart';
 part 'terreno_detalle/observacion_card.dart';
 part 'terreno_detalle/actividad_card.dart';
 part 'terreno_detalle/terreno_empty_states.dart';
@@ -23,12 +30,20 @@ class TerrenoDetallePage extends StatefulWidget {
     super.key,
     required this.terreno,
     this.authenticatedUser,
-    this.actividadApiRepository,
+    this.onOpenActivities,
+    this.onEdit,
+    this.cargarAsignables,
+    this.onAgregarPersonal,
+    this.onRefreshTerreno,
   });
 
   final Terreno terreno;
   final AuthenticatedUser? authenticatedUser;
-  final ActividadApiRepository? actividadApiRepository;
+  final VoidCallback? onOpenActivities;
+  final VoidCallback? onEdit;
+  final CargarTrabajadoresAsignables? cargarAsignables;
+  final AgregarPersonalTerreno? onAgregarPersonal;
+  final Future<void> Function()? onRefreshTerreno;
 
   @override
   State<TerrenoDetallePage> createState() => _TerrenoDetallePageState();
@@ -37,6 +52,22 @@ class TerrenoDetallePage extends StatefulWidget {
 class _TerrenoDetallePageState extends State<TerrenoDetallePage> {
   late final ObservacionStore _store;
   late final ActividadStore _actividadStore;
+
+  List<Actividad> get _actividadesVisibles {
+    final user = widget.authenticatedUser;
+    final workerId = user?.workerPublicId.trim().toLowerCase() ?? '';
+    if (workerId.isEmpty) return const [];
+    final actividades = _actividadStore.actividades;
+    if (user!.puedeCrearActividades) return actividades;
+    return actividades
+        .where((actividad) {
+          final responsable = actividad.responsablePublicId
+              .trim()
+              .toLowerCase();
+          return responsable == workerId;
+        })
+        .toList(growable: false);
+  }
 
   @override
   void initState() {
@@ -60,20 +91,54 @@ class _TerrenoDetallePageState extends State<TerrenoDetallePage> {
 
   @override
   Widget build(BuildContext context) {
+    final usuario = widget.authenticatedUser;
+    final puedeAgregar =
+        usuario != null &&
+        usuario.puedeAdministrarTerrenos &&
+        usuario.tieneParcelaAsignada(widget.terreno.trabajadorPublicId) &&
+        widget.terreno.parcelaPublicId.trim().isNotEmpty;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.terreno.nombre)),
+      appBar: AppBar(
+        title: Text(widget.terreno.nombre),
+        actions: [
+          if (widget.onEdit case final editar?)
+            TextButton.icon(
+              onPressed: editar,
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              label: const Text('Editar'),
+            ),
+        ],
+      ),
       body: SafeArea(
         child: AnimatedBuilder(
           animation: Listenable.merge([_store, _actividadStore]),
           builder: (context, _) {
+            final actividades = _actividadesVisibles;
             return RefreshIndicator(
               onRefresh: () async {
-                await Future.wait([_store.cargar(), _actividadStore.cargar()]);
+                await Future.wait([
+                  _store.cargar(),
+                  _actividadStore.cargar(),
+                  if (widget.onRefreshTerreno case final actualizar?)
+                    actualizar(),
+                ]);
               },
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
                 children: [
-                  _TerrenoSummary(terreno: widget.terreno),
+                  AgroVidaEntrance(
+                    child: _TerrenoSummary(terreno: widget.terreno),
+                  ),
+                  const SizedBox(height: 24),
+                  _TerrenoEquipo(
+                    terreno: widget.terreno,
+                    cargarAsignables: puedeAgregar
+                        ? widget.cargarAsignables
+                        : null,
+                    agregarPersonal: puedeAgregar
+                        ? widget.onAgregarPersonal
+                        : null,
+                  ),
                   const SizedBox(height: 24),
                   Row(
                     children: [
@@ -84,40 +149,21 @@ class _TerrenoDetallePageState extends State<TerrenoDetallePage> {
                               ?.copyWith(fontWeight: FontWeight.w800),
                         ),
                       ),
-                      Text('${_actividadStore.actividades.length} registros'),
                     ],
                   ),
                   const SizedBox(height: 12),
-                  if (_actividadStore.cargando &&
-                      _actividadStore.actividades.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(32),
-                      child: Center(child: CircularProgressIndicator()),
-                    )
-                  else if (_actividadStore.error != null)
-                    _ActividadEmpty(
-                      icon: Icons.error_outline,
-                      message: _actividadStore.error!,
-                      actionLabel: 'Reintentar',
-                      onAction: _actividadStore.cargar,
-                    )
-                  else if (_actividadStore.actividades.isEmpty)
-                    _ActividadEmpty(
-                      icon: Icons.assignment_outlined,
-                      message: 'Todavía no hay actividades para este terreno.',
-                      actionLabel: 'Crear la primera',
-                      onAction: _showActividadDialog,
-                    )
-                  else
-                    for (final actividad in _actividadStore.actividades)
-                      _ActividadCard(
-                        actividad: actividad,
-                        onMarkAsDone:
-                            actividad.estado == EstadoActividad.pendiente
-                            ? () => _marcarActividadRealizada(actividad)
-                            : null,
-                        onDelete: () => _deleteActividad(actividad),
-                      ),
+                  if (widget.onOpenActivities != null)
+                    OutlinedButton.icon(
+                      onPressed: widget.onOpenActivities,
+                      icon: const Icon(Icons.assignment_outlined),
+                      label: const Text('Ver actividades de esta parcela'),
+                    ),
+                  if (actividades.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    const Text('Registros guardados en este teléfono'),
+                    for (final actividad in actividades)
+                      _ActividadCard(actividad: actividad),
+                  ],
                   const SizedBox(height: 24),
                   Row(
                     children: [
@@ -169,11 +215,6 @@ class _TerrenoDetallePageState extends State<TerrenoDetallePage> {
             );
           },
         ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _showActividadDialog,
-        icon: const Icon(Icons.add_task_outlined),
-        label: const Text('Nueva actividad'),
       ),
     );
   }
@@ -234,109 +275,6 @@ class _TerrenoDetallePageState extends State<TerrenoDetallePage> {
           ? 'Observación guardada.'
           : 'Observación actualizada.',
     );
-  }
-
-  Future<void> _showActividadDialog() async {
-    final workerPublicId = widget.authenticatedUser?.workerPublicId ?? '';
-    final form = await showActividadFormDialog(
-      context,
-      parcelaNombre: widget.terreno.nombre,
-      defaultResponsablePublicId: workerPublicId,
-    );
-    if (form == null || !mounted) return;
-
-    final actividad = Actividad(
-      terrenoId: widget.terreno.id!,
-      parcelaPublicId: widget.terreno.parcelaPublicId,
-      responsablePublicId: form.responsablePublicId,
-      tipo: form.tipo,
-      titulo: form.titulo,
-      descripcion: form.descripcion,
-      prioridad: form.prioridad,
-      estado: EstadoActividad.pendiente,
-      fecha: form.fechaProgramada,
-      creadoEn: DateTime.now(),
-    );
-
-    try {
-      var successMessage = 'Actividad guardada en el teléfono.';
-      var actividadPublicId = '';
-      final api = widget.actividadApiRepository;
-      if (api != null) {
-        final result = await api.crear(
-          workerPublicId: workerPublicId,
-          actividad: actividad,
-        );
-        if (!mounted) return;
-        if (!result.isSuccess) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(result.message)));
-          return;
-        }
-        successMessage = result.message;
-        actividadPublicId = result.actividadPublicId;
-      }
-
-      await _actividadStore.crear(
-        actividadPublicId: actividadPublicId,
-        parcelaPublicId: actividad.parcelaPublicId,
-        responsablePublicId: actividad.responsablePublicId,
-        tipo: actividad.tipo,
-        titulo: actividad.titulo,
-        descripcion: actividad.descripcion,
-        prioridad: actividad.prioridad,
-        estado: actividad.estado,
-        fecha: actividad.fecha,
-      );
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(successMessage)));
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No se pudo registrar la actividad.')),
-      );
-    }
-  }
-
-  Future<void> _marcarActividadRealizada(Actividad actividad) async {
-    await _runAction(
-      () => _actividadStore.actualizarEstado(
-        actividad,
-        EstadoActividad.realizada,
-      ),
-      successMessage: 'Actividad marcada como realizada.',
-    );
-  }
-
-  Future<void> _deleteActividad(Actividad actividad) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Eliminar actividad'),
-        content: const Text(
-          'Se eliminará la actividad y su fotografía de evidencia local.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton.tonal(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Eliminar'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || actividad.id == null) return;
-
-    await _runAction(() async {
-      await _actividadStore.eliminar(actividad.id!);
-      await EvidenciaLocalStorage.instance.eliminar(actividad.evidenciaRuta);
-    }, successMessage: 'Actividad eliminada.');
   }
 
   Future<void> _deleteObservation(Observacion observacion) async {

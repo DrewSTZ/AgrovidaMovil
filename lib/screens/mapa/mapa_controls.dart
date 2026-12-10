@@ -3,41 +3,34 @@
 part of '../mapa_page.dart';
 
 extension _MapaControls on _MapaPageState {
-  bool _esTerrenoPropio(Terreno terrain) {
-    final user = widget.authenticatedUser;
-    if (user == null) return true;
-
-    String normalize(String value) => value.trim().toLowerCase();
-    final terrainOwnerKey = normalize(terrain.trabajadorPublicId);
-    final sessionKeys = [
-      user.workerPublicId,
-      user.publicId,
-      user.accountIdentifier,
-    ].map(normalize).where((value) => value.isNotEmpty).toSet();
-
-    if (terrainOwnerKey.isNotEmpty) {
-      return sessionKeys.contains(terrainOwnerKey);
-    }
-
-    final emailName = user.email.contains('@')
-        ? user.email.split('@').first
-        : '';
-    final aliases = {
-      user.displayName,
-      user.names,
-      user.username,
-      emailName,
-    }.map(normalize).where((value) => value.isNotEmpty).toSet();
-    return aliases.contains(normalize(terrain.propietario));
-  }
+  bool _esTerrenoPropio(Terreno terrain) =>
+      widget.authenticatedUser?.tieneParcelaAsignada(
+        terrain.trabajadorPublicId,
+      ) ??
+      false;
 
   void _openTerrainDetails(Terreno terrain) {
     Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (context) => TerrenoDetallePage(
-          terreno: terrain,
-          authenticatedUser: widget.authenticatedUser,
-          actividadApiRepository: widget.actividadApiRepository,
+        builder: (context) => ListenableBuilder(
+          listenable: widget.terrenoStore,
+          builder: (context, _) {
+            final actual =
+                widget.terrenoStore.terrenos
+                    .where((terreno) => terreno.id == terrain.id)
+                    .firstOrNull ??
+                terrain;
+            return TerrenoDetallePage(
+              terreno: actual,
+              authenticatedUser: widget.authenticatedUser,
+              cargarAsignables: widget.cargarAsignables,
+              onAgregarPersonal: widget.onAgregarPersonal,
+              onRefreshTerreno: widget.terrenoStore.refrescar,
+              onOpenActivities: widget.onOpenActivities == null
+                  ? null
+                  : () => widget.onOpenActivities?.call(actual),
+            );
+          },
         ),
       ),
     );
@@ -100,6 +93,7 @@ extension _MapaControls on _MapaPageState {
   }
 
   void _registrarErrorDeTile(TileImage _, Object _, StackTrace? _) {
+    if (_usarMapaLocal) return;
     _erroresDeTiles++;
     if (_erroresDeTiles < 3 ||
         _mostrarErrorMapa ||
@@ -110,7 +104,22 @@ extension _MapaControls on _MapaPageState {
     _actualizacionErrorPendiente = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _actualizacionErrorPendiente = false;
-      if (!mounted || _mostrarErrorMapa) return;
+      if (!mounted ||
+          _mostrarErrorMapa ||
+          _usarMapaLocal ||
+          _erroresDeTiles < 3) {
+        return;
+      }
+
+      if (_sateliteActivo && _hayCoberturaLocal) {
+        _alternarCapa();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Satélite no disponible. Se abrió el mapa local.'),
+          ),
+        );
+        return;
+      }
 
       setState(() => _mostrarErrorMapa = true);
       _temporizadorErrorMapa?.cancel();

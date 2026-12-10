@@ -108,6 +108,7 @@ extension _MapaActions on _MapaPageState {
   }
 
   void _iniciarDibujoDeBorde() {
+    if (!_puedeAdministrar) return;
     setState(() {
       _dibujandoBorde = true;
       _terrenoSeleccionado = null;
@@ -132,30 +133,45 @@ extension _MapaActions on _MapaPageState {
   }
 
   Future<void> _guardarBordeComoTerreno() async {
-    if (_bordeBorrador.length < 3) return;
-
-    final borde = List<LatLng>.from(_bordeBorrador);
-    final limite = borde
-        .map(
-          (punto) =>
-              PuntoBorde(latitud: punto.latitude, longitud: punto.longitude),
-        )
-        .toList(growable: false);
-    final centro = _centroDelBorde(borde);
-    final terreno = await showTerrenoFormDialog(
-      context,
-      latitud: centro.latitude,
-      longitud: centro.longitude,
-      limite: limite,
-      propietariosExistentes: widget.terrenoStore.terrenos
-          .map((terreno) => terreno.propietario)
-          .toList(growable: false),
-    );
-
-    if (terreno == null || !mounted) return;
+    if (_guardandoBorde || !_puedeAdministrar || _bordeBorrador.length < 3) {
+      return;
+    }
+    _guardandoBorde = true;
 
     try {
-      final result = await _crearTerreno(terreno);
+      final borde = List<LatLng>.from(_bordeBorrador);
+      final limite = borde
+          .map(
+            (punto) =>
+                PuntoBorde(latitud: punto.latitude, longitud: punto.longitude),
+          )
+          .toList(growable: false);
+      final centro = _centroDelBorde(borde);
+      final formulario = await showTerrenoFormDialog(
+        context,
+        latitud: centro.latitude,
+        longitud: centro.longitude,
+        limite: limite,
+        cargarAsignables: widget.cargarAsignables,
+        guardarBorrador: widget.guardarBorrador,
+        propietariosExistentes: widget.terrenoStore.terrenos
+            .map((terreno) => terreno.propietario)
+            .toList(growable: false),
+      );
+
+      if (formulario == null ||
+          !mounted ||
+          !_puedeAdministrar ||
+          !_dibujandoBorde) {
+        return;
+      }
+
+      final result = formulario.esBorrador
+          ? const TerrenoCreationResult(
+              isSuccess: true,
+              message: 'Borrador guardado. Puedes retomarlo desde Terrenos.',
+            )
+          : await _crearTerreno(formulario);
       if (!mounted) return;
       if (!result.isSuccess) {
         ScaffoldMessenger.of(
@@ -175,12 +191,29 @@ extension _MapaActions on _MapaPageState {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('No se pudo guardar el lote.')),
       );
+    } finally {
+      _guardandoBorde = false;
     }
   }
 
-  Future<TerrenoCreationResult> _crearTerreno(Terreno terreno) async {
+  Future<TerrenoCreationResult> _crearTerreno(
+    TerrenoFormResult formulario,
+  ) async {
+    final terreno = formulario.terreno;
     final creator = widget.onCreateTerreno;
-    if (creator != null) return creator(terreno);
+    if (creator != null) {
+      return creator(
+        terreno,
+        trabajadoresPublicIds: formulario.trabajadoresPublicIds,
+      );
+    }
+    if (formulario.trabajadoresPublicIds.isNotEmpty) {
+      return const TerrenoCreationResult(
+        isSuccess: false,
+        message:
+            'Se necesita conexión con el servidor para asignar la parcela.',
+      );
+    }
 
     await widget.terrenoStore.crear(terreno);
     return TerrenoCreationResult(

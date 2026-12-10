@@ -23,6 +23,7 @@ class AuthenticatedUser {
   const AuthenticatedUser({
     this.publicId = '',
     this.workerPublicId = '',
+    this.accessToken = '',
     required this.username,
     required this.email,
     required this.names,
@@ -32,11 +33,33 @@ class AuthenticatedUser {
 
   final String publicId;
   final String workerPublicId;
+  final String accessToken;
   final String username;
   final String email;
   final String names;
   final String lastNames;
   final String role;
+
+  bool get esAdministrador => role.trim().toLowerCase() == 'administrador';
+
+  bool get puedeAdministrarTerrenos =>
+      esAdministrador && workerPublicId.trim().isNotEmpty;
+
+  bool get puedeCrearActividades =>
+      esAdministrador && workerPublicId.trim().isNotEmpty;
+
+  bool get puedeEjecutarActividades =>
+      workerPublicId.trim().isNotEmpty &&
+      switch (role.trim().toLowerCase()) {
+        'trabajador' || 'supervisor' => true,
+        _ => false,
+      };
+
+  bool tieneParcelaAsignada(String trabajadorPublicId) {
+    final workerId = workerPublicId.trim().toLowerCase();
+    return workerId.isNotEmpty &&
+        trabajadorPublicId.trim().toLowerCase() == workerId;
+  }
 
   factory AuthenticatedUser.fromLoginData(
     Map<String, Object?> data, {
@@ -59,6 +82,7 @@ class AuthenticatedUser {
     return AuthenticatedUser(
       publicId: read('publicId'),
       workerPublicId: readWorker('publicId'),
+      accessToken: _leerAccessToken(data['accessToken']),
       username: username.isNotEmpty ? username : fallbackIdentifier,
       email: email.isNotEmpty
           ? email
@@ -75,6 +99,7 @@ class AuthenticatedUser {
     return AuthenticatedUser(
       publicId: read('publicId'),
       workerPublicId: read('workerPublicId'),
+      accessToken: _leerAccessToken(data['accessToken']),
       username: read('username'),
       email: read('email'),
       names: read('names'),
@@ -86,12 +111,20 @@ class AuthenticatedUser {
   Map<String, Object?> toStoredData() => {
     'publicId': publicId,
     'workerPublicId': workerPublicId,
+    if (accessToken.isNotEmpty) 'accessToken': accessToken,
     'username': username,
     'email': email,
     'names': names,
     'lastNames': lastNames,
     'role': role,
   };
+
+  static final _formatoToken = RegExp(r'^[0-9a-fA-F]{64}$');
+
+  static String _leerAccessToken(Object? value) {
+    final token = value is String ? value.trim() : '';
+    return _formatoToken.hasMatch(token) ? token : '';
+  }
 
   String get displayName {
     final fullName = [

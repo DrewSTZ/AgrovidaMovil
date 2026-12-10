@@ -15,6 +15,8 @@ class TerrenoStore extends ChangeNotifier {
   String? _error;
   String? _syncMessage;
   String _workerPublicId = '';
+  bool _esAdministrador = false;
+  ParcelaSyncRepository? _remoteRepository;
   DateTime? _lastSyncedAt;
   int _generation = 0;
 
@@ -28,20 +30,27 @@ class TerrenoStore extends ChangeNotifier {
 
   Future<void> configurarTrabajador({
     required String workerPublicId,
+    bool esAdministrador = false,
     ParcelaSyncRepository? remoteRepository,
   }) async {
     final generation = ++_generation;
-    _workerPublicId = workerPublicId.trim().toLowerCase();
+    final workerId = workerPublicId.trim().toLowerCase();
+    if (_workerPublicId != workerId || _esAdministrador != esAdministrador) {
+      _lastSyncedAt = null;
+    }
+    _workerPublicId = workerId;
+    _esAdministrador = esAdministrador;
+    _remoteRepository = remoteRepository;
     _terrenos = const [];
-    _cargando = true;
+    _cargando = workerId.isNotEmpty;
     _sincronizando = false;
     _error = null;
     _syncMessage = null;
-    _lastSyncedAt = null;
     notifyListeners();
+    if (workerId.isEmpty) return;
 
     try {
-      final local = await _obtenerLocalesDelTrabajador();
+      final local = await _obtenerLocalesDelTrabajador(workerId);
       if (generation != _generation) return;
       _terrenos = local;
     } catch (_) {
@@ -54,9 +63,7 @@ class TerrenoStore extends ChangeNotifier {
       }
     }
 
-    if (generation != _generation ||
-        _workerPublicId.isEmpty ||
-        remoteRepository == null) {
+    if (generation != _generation || remoteRepository == null) {
       return;
     }
 
@@ -64,7 +71,7 @@ class TerrenoStore extends ChangeNotifier {
     notifyListeners();
     late final ParcelasListadoResult result;
     try {
-      result = await remoteRepository.listar(workerPublicId: _workerPublicId);
+      result = await remoteRepository.listar(workerPublicId: workerId);
     } catch (_) {
       if (generation != _generation) return;
       _syncMessage =
@@ -76,27 +83,37 @@ class TerrenoStore extends ChangeNotifier {
     if (generation != _generation) return;
 
     if (!result.isSuccess) {
-      _syncMessage = result.message;
+      _syncMessage =
+          result.message ?? 'No se pudieron actualizar las parcelas.';
       _sincronizando = false;
       notifyListeners();
       return;
     }
 
     try {
+      final asignadas = _filtrarDelTrabajador(result.parcelas, workerId)
+          .map(
+            (terreno) =>
+                terreno.copyWith(accesoAdministrativo: esAdministrador),
+          )
+          .toList(growable: false);
       final repository = _repository;
       if (repository is TerrenoSyncRepository) {
         await (repository as TerrenoSyncRepository).sincronizarTrabajador(
-          _workerPublicId,
-          result.parcelas,
+          workerId,
+          asignadas,
         );
         if (generation != _generation) return;
-        _terrenos = await _obtenerLocalesDelTrabajador();
+        final locales = await _obtenerLocalesDelTrabajador(workerId);
+        if (generation != _generation) return;
+        _terrenos = locales;
       } else {
-        _terrenos = _filtrarDelTrabajador(result.parcelas);
+        _terrenos = asignadas;
       }
       _syncMessage = null;
       _lastSyncedAt = DateTime.now();
     } catch (_) {
+      if (generation != _generation) return;
       _syncMessage =
           'Las parcelas se consultaron, pero no se pudo actualizar la copia del teléfono.';
     } finally {
@@ -107,14 +124,21 @@ class TerrenoStore extends ChangeNotifier {
     }
   }
 
+  Future<void> refrescar() => configurarTrabajador(
+    workerPublicId: _workerPublicId,
+    esAdministrador: _esAdministrador,
+    remoteRepository: _remoteRepository,
+  );
+
   Future<void> cargar() async {
     final generation = ++_generation;
     _cargando = true;
+    _sincronizando = false;
     _error = null;
     notifyListeners();
 
     try {
-      final terrenos = await _obtenerLocalesDelTrabajador();
+      final terrenos = await _obtenerLocalesDelTrabajador(_workerPublicId);
       if (generation != _generation) return;
       _terrenos = terrenos;
     } catch (_) {
@@ -133,12 +157,15 @@ class TerrenoStore extends ChangeNotifier {
         _workerPublicId.isNotEmpty && terreno.trabajadorPublicId.isEmpty
         ? terreno.copyWith(trabajadorPublicId: _workerPublicId)
         : terreno;
-    await _repository.crear(terrenoConTrabajador);
+    await _repository.crear(
+      terrenoConTrabajador.copyWith(accesoAdministrativo: _esAdministrador),
+    );
     await cargar();
   }
 
   Future<void> actualizar(Terreno terreno) async {
-    final terrenoConTrabajador = _workerPublicId.isNotEmpty
+    final terrenoConTrabajador =
+        _workerPublicId.isNotEmpty && terreno.trabajadorPublicId.isEmpty
         ? terreno.copyWith(trabajadorPublicId: _workerPublicId)
         : terreno;
     await _repository.actualizar(terrenoConTrabajador);
@@ -150,23 +177,25 @@ class TerrenoStore extends ChangeNotifier {
     await cargar();
   }
 
-  Future<List<Terreno>> _obtenerLocalesDelTrabajador() async {
-    if (_workerPublicId.isEmpty) return _repository.obtenerTodos();
+  Future<List<Terreno>> _obtenerLocalesDelTrabajador(String workerId) async {
+    if (workerId.isEmpty) return const [];
 
     final repository = _repository;
-    if (repository is TerrenoPorTrabajadorRepository) {
-      return (repository as TerrenoPorTrabajadorRepository)
-          .obtenerPorTrabajador(_workerPublicId);
-    }
-    return _filtrarDelTrabajador(await _repository.obtenerTodos());
+    final terrenos = repository is TerrenoPorTrabajadorRepository
+        ? await (repository as TerrenoPorTrabajadorRepository)
+              .obtenerPorTrabajador(workerId)
+        : await repository.obtenerTodos();
+    return _filtrarDelTrabajador(terrenos, workerId);
   }
 
-  List<Terreno> _filtrarDelTrabajador(Iterable<Terreno> terrenos) {
-    if (_workerPublicId.isEmpty) return List.unmodifiable(terrenos);
+  List<Terreno> _filtrarDelTrabajador(
+    Iterable<Terreno> terrenos,
+    String workerId,
+  ) {
     return List.unmodifiable(
       terrenos.where(
         (terreno) =>
-            terreno.trabajadorPublicId.trim().toLowerCase() == _workerPublicId,
+            terreno.visiblePara(workerId, esAdministrador: _esAdministrador),
       ),
     );
   }

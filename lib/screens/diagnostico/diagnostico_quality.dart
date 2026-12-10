@@ -1,31 +1,44 @@
 part of '../diagnostico_page.dart';
 
 class _QualityChecksSummary extends StatelessWidget {
-  const _QualityChecksSummary();
+  const _QualityChecksSummary({required this.result});
+
+  final ImageQualityResult result;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
+    final theme = Theme.of(context);
+    return Card(
       key: const ValueKey('diagnosis-quality-result'),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colors.primaryContainer.withValues(alpha: 0.40),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.check_circle_rounded, color: colors.primary),
-          const SizedBox(width: 9),
-          Text(
-            'Foto aprobada',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: colors.primary,
-              fontWeight: FontWeight.w800,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 10,
+          children: [
+            Text('Revisión de fotografía', style: theme.textTheme.titleMedium),
+            const AgroVidaBadge(
+              label: 'Foto aprobada',
+              icon: Icons.check_circle_outline_rounded,
+              tone: AgroVidaBadgeTone.success,
             ),
-          ),
-        ],
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _QualityChip(
+                  label: 'Iluminación',
+                  isValid: result.hasGoodLighting,
+                ),
+                _QualityChip(label: 'Nitidez', isValid: result.isSharp),
+                _QualityChip(
+                  label: 'Encuadre',
+                  isValid: result.hasUsableFraming,
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -143,9 +156,17 @@ class _QualityResultCard extends StatelessWidget {
 }
 
 class _LeafValidationCard extends StatelessWidget {
-  const _LeafValidationCard({required this.result});
+  const _LeafValidationCard({
+    required this.result,
+    required this.fallbackCompleted,
+    required this.isAnalyzing,
+    required this.onTryFallback,
+  });
 
   final BananaLeafValidationResult result;
+  final bool fallbackCompleted;
+  final bool isAnalyzing;
+  final VoidCallback? onTryFallback;
 
   @override
   Widget build(BuildContext context) {
@@ -216,6 +237,45 @@ class _LeafValidationCard extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                  const SizedBox(height: 12),
+                  if (fallbackCompleted)
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.info_outline_rounded,
+                          size: 17,
+                          color: colors.tertiary,
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            'Se realizó un análisis alternativo. Revisa el resultado orientativo.',
+                            style: TextStyle(
+                              color: colors.onSurfaceVariant,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('diagnosis-fallback-button'),
+                        onPressed: isAnalyzing ? null : onTryFallback,
+                        icon: isAnalyzing
+                            ? const SizedBox.square(
+                                dimension: 17,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.manage_search_rounded),
+                        label: const Text('Probar análisis alternativo'),
+                      ),
+                    ),
                 ],
               ],
             ),

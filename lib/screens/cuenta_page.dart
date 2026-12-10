@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../data/auth_repository.dart';
 import '../state/terreno_store.dart';
+import '../theme/agrovida_motion.dart';
+import '../theme/agrovida_theme.dart';
+import '../widgets/agrovida_badge.dart';
 
 class CuentaPage extends StatelessWidget {
   const CuentaPage({
@@ -10,18 +13,19 @@ class CuentaPage extends StatelessWidget {
     required this.terrenoStore,
     required this.onOpenSection,
     required this.onLogout,
+    this.pendientes,
   });
 
   final AuthenticatedUser user;
   final TerrenoStore terrenoStore;
   final ValueChanged<int> onOpenSection;
   final Future<void> Function() onLogout;
+  final Widget? pendientes;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        automaticallyImplyLeading: false,
         title: const Text('Mi cuenta'),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
@@ -37,38 +41,59 @@ class CuentaPage extends StatelessWidget {
         child: AnimatedBuilder(
           animation: terrenoStore,
           builder: (context, _) => ListView(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
             children: [
-              _ProfileCard(user: user),
-              const SizedBox(height: 14),
+              AgroVidaEntrance(child: _ProfileCard(user: user)),
+              const SizedBox(height: 24),
+              Text(
+                'Sincronización y datos',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
               _AccountDetailsCard(
                 store: terrenoStore,
                 onOpenTerrains: () => _openSection(context, 1),
-                onChangePassword: () => _showPasswordNotice(context),
               ),
-              const SizedBox(height: 14),
-              Text(
-                'Solo usted puede ver los terrenos y diagnósticos asociados a su cuenta.',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+              if (pendientes case final panel?) ...[
+                const SizedBox(height: 8),
+                panel,
+              ],
+              const SizedBox(height: 24),
+              Text('Seguridad', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 8),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: _AccountRow(
+                  icon: Icons.shield_outlined,
+                  title: 'Cambiar contraseña',
+                  showChevron: true,
+                  onTap: () => _showPasswordNotice(context),
                 ),
-              ),
-              const SizedBox(height: 16),
-              OutlinedButton.icon(
-                onPressed: () => _confirmLogout(context),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Theme.of(context).colorScheme.error,
-                  side: BorderSide(color: Theme.of(context).colorScheme.error),
-                ),
-                icon: const Icon(Icons.logout_rounded),
-                label: const Text('Cerrar sesión'),
               ),
             ],
           ),
         ),
       ),
-      bottomNavigationBar: _AccountNavigationBar(
-        onDestinationSelected: (index) => _openSection(context, index),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: OutlinedButton.icon(
+              onPressed: () => _confirmLogout(context),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.error,
+                side: BorderSide(color: Theme.of(context).colorScheme.error),
+              ),
+              icon: const Icon(Icons.logout_rounded),
+              label: const Text('Cerrar sesión'),
+            ),
+          ),
+          _AccountNavigationBar(
+            onDestinationSelected: (index) => _openSection(context, index),
+          ),
+        ],
       ),
     );
   }
@@ -129,7 +154,7 @@ class _ProfileCard extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: colors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AgroVidaTheme.cardRadius),
         border: Border.all(color: colors.outlineVariant),
       ),
       child: Row(
@@ -166,33 +191,17 @@ class _ProfileCard extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.secondaryContainer,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.verified_user_outlined,
-                        color: colors.secondary,
-                        size: 14,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        'Sesión activa',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.secondary,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 5,
+                  children: [
+                    if (user.role.isNotEmpty) AgroVidaBadge(label: user.role),
+                    const AgroVidaBadge(
+                      label: 'Sesión activa',
+                      icon: Icons.verified_user_outlined,
+                      tone: AgroVidaBadgeTone.success,
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -207,12 +216,10 @@ class _AccountDetailsCard extends StatelessWidget {
   const _AccountDetailsCard({
     required this.store,
     required this.onOpenTerrains,
-    required this.onChangePassword,
   });
 
   final TerrenoStore store;
   final VoidCallback onOpenTerrains;
-  final VoidCallback onChangePassword;
 
   @override
   Widget build(BuildContext context) {
@@ -221,7 +228,7 @@ class _AccountDetailsCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: colors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AgroVidaTheme.cardRadius),
         border: Border.all(color: colors.outlineVariant),
       ),
       child: Column(
@@ -240,13 +247,6 @@ class _AccountDetailsCard extends StatelessWidget {
             trailingText: '${store.terrenos.length}',
             onTap: onOpenTerrains,
           ),
-          Divider(height: 1, color: colors.outlineVariant),
-          _AccountRow(
-            icon: Icons.shield_outlined,
-            title: 'Cambiar contraseña',
-            showChevron: true,
-            onTap: onChangePassword,
-          ),
         ],
       ),
     );
@@ -256,7 +256,7 @@ class _AccountDetailsCard extends StatelessWidget {
     if (store.sincronizando) return 'Ahora';
     final syncedAt = store.lastSyncedAt;
     if (syncedAt == null) {
-      return store.syncMessage == null ? 'Pendiente' : 'Sin conexión';
+      return 'Pendiente';
     }
 
     final difference = DateTime.now().difference(syncedAt);
@@ -330,6 +330,7 @@ class _AccountNavigationBar extends StatelessWidget {
       (Icons.layers_outlined, 'Terrenos'),
       (Icons.map_outlined, 'Mapa'),
       (Icons.document_scanner_outlined, 'Diagnóstico'),
+      (Icons.chat_bubble_outline_rounded, 'Mensajes'),
     ];
 
     return SafeArea(
