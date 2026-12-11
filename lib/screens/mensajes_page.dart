@@ -257,7 +257,10 @@ class _MensajesPageState extends State<MensajesPage> {
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                if (grupo.destinatarios.isNotEmpty)
+                                if (widget
+                                        .authenticatedUser
+                                        .puedeCrearObservaciones &&
+                                    grupo.destinatarios.isNotEmpty)
                                   IconButton(
                                     key: ValueKey(
                                       'messages-create-observation-${grupo.publicId}',

@@ -20,26 +20,28 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   testWidgets(
-    'el lápiz de cada parcela fija la parcela y deja la observación fuera del chat',
+    'solo el supervisor crea observaciones en su parcela desde Mensajes',
     (tester) async {
-      const usuario = AuthenticatedUser(
+      const trabajadorId = '35ecf44e-cdba-40e6-8f07-f5d9deb2ec9e';
+      AuthenticatedUser usuarioConRol(String rol) => AuthenticatedUser(
         publicId: 'd64bfccd-d5d7-4fc1-96a9-0eac7d56370a',
-        workerPublicId: '35ecf44e-cdba-40e6-8f07-f5d9deb2ec9e',
+        workerPublicId: trabajadorId,
         username: 'andree',
         email: '',
         names: 'Andree',
         lastNames: 'Sánchez',
-        role: 'Administrador',
+        role: rol,
       );
+      final usuario = usuarioConRol('Supervisor');
       const norteId = 'dd32d047-9b46-4439-8de3-684e8d934807';
       const surId = '21daadfc-0bee-4d4b-83d5-9f7ebc24fdf9';
       final norte = Terreno(
         parcelaPublicId: norteId,
         trabajadorPublicId: usuario.workerPublicId,
-        creadoPorUsuarioPublicId: usuario.publicId,
+        creadoPorUsuarioPublicId: _otraCuentaId,
         tieneCicloActivo: true,
         trabajadoresAsignados: const [
-          AsignadoParcela(publicId: _otraCuentaId, nombre: 'Lucía Pérez'),
+          AsignadoParcela(publicId: trabajadorId, nombre: 'Andree Sánchez'),
         ],
         nombre: 'Lote Norte',
         propietario: 'Finca verde',
@@ -56,8 +58,18 @@ void main() {
       addTearDown(store.dispose);
       await store.configurarTrabajador(
         workerPublicId: usuario.workerPublicId,
-        esAdministrador: true,
+        esAdministrador: usuario.esAdministrador,
       );
+      for (final rol in ['Trabajador', 'Administrador']) {
+        await tester.pumpWidget(
+          _app(_ChatEnMemoria(), user: usuarioConRol(rol), terrenoStore: store),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Lote Norte'), findsOneWidget);
+        expect(find.text('Lote Sur'), findsOneWidget);
+        expect(find.byTooltip('Crear observación en Lote Norte'), findsNothing);
+        expect(find.byTooltip('Crear observación en Lote Sur'), findsNothing);
+      }
       final repositorios = <String, _ObservacionesEnMemoria>{};
       final sincronizacion = ChatParcelasSync(
         usuario: usuario,
@@ -120,7 +132,7 @@ void main() {
       );
       expect(
         repositorios[surId]!.guardados.single.remitentePublicId,
-        usuario.publicId,
+        usuario.workerPublicId,
       );
 
       final repo = repositorios[surId]!;
@@ -157,7 +169,7 @@ void main() {
           enviosCercanos: [
             MensajeChat(
               clientPublicId: 'a4f3ccaa-9cb7-466a-be23-f6da91e6ca35',
-              remitentePublicId: usuario.publicId,
+              remitentePublicId: usuario.workerPublicId,
               destinatario: pendiente.destinatario,
               texto: 'Mensaje de texto del grupo',
               creadoEn: fecha,

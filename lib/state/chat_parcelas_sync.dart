@@ -113,7 +113,11 @@ class ChatParcelasSync extends ChangeNotifier {
       for (final pendiente in await local.pendientesServidor(cuenta)) {
         if (!_puedeSincronizar) break;
         final esObservacion = pendiente.observacion != null;
-        if (esObservacion && grupo.tieneCicloActivo != true) continue;
+        if (esObservacion &&
+            (!usuario.puedeCrearObservaciones ||
+                grupo.tieneCicloActivo != true)) {
+          continue;
+        }
         if (esObservacion
             ? envioObservacionesNoDisponible
             : envioTextoNoDisponible) {

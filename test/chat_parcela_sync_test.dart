@@ -31,7 +31,91 @@ const _usuario = AuthenticatedUser(
   role: 'Trabajador',
 );
 
+AuthenticatedUser _usuarioConRol(String rol) => AuthenticatedUser(
+  publicId: _usuario.publicId,
+  workerPublicId: _usuario.workerPublicId,
+  accessToken: _usuario.accessToken,
+  username: _usuario.username,
+  email: _usuario.email,
+  names: _usuario.names,
+  lastNames: _usuario.lastNames,
+  role: rol,
+);
+
 void main() {
+  test(
+    'las cuentas sin permiso conservan observaciones pendientes y sincronizan el chat',
+    () async {
+      final temporal = await Directory.systemTemp.createTemp(
+        'agrovida_rol_obs_',
+      );
+      addTearDown(() => temporal.delete(recursive: true));
+      final local = ChatLocalRepository(
+        parcelaPublicId: _parcela,
+        directorio: () async => temporal,
+      );
+      const destinatario = ContactoChat(publicId: _admin, nombre: 'Lucía');
+      final observaciones = await local.guardarObservacion(
+        cuentaPublicId: _trabajador,
+        destinatarios: const [destinatario],
+        observacion: const ObservacionCampo(
+          parcelaPublicId: _parcela,
+          titulo: 'Observación anterior',
+          texto: 'Revisar el sector norte.',
+          categoria: CategoriaObservacionCampo.general,
+          requiereAtencion: false,
+        ),
+      );
+      await local.guardarGrupo(
+        cuentaPublicId: _trabajador,
+        destinatarios: const [destinatario],
+        texto: 'Mensaje de texto',
+      );
+      final rutas = <String>[];
+      final cliente = MockClient((peticion) async {
+        final ruta = peticion.url.pathSegments.last;
+        rutas.add(ruta);
+        if (ruta == 'MobileMessage.php') return http.Response('Not found', 404);
+        return _respuesta({
+          'success': true,
+          'parcelPublicId': _parcela,
+          'messages': [],
+        });
+      });
+      addTearDown(cliente.close);
+
+      for (final rol in ['Trabajador', 'Administrador']) {
+        final usuario = _usuarioConRol(rol);
+        final api = ChatParcelaApi(client: cliente);
+        final sincronizacion = ChatParcelasSync(
+          usuario: usuario,
+          api: api,
+          terrenos: () => [_terreno()],
+          crearRepositorio: (_) => local,
+        );
+        addTearDown(sincronizacion.dispose);
+        await expectLater(
+          api.enviar(
+            usuario: usuario,
+            parcelaPublicId: _parcela,
+            mensaje: observaciones.single,
+          ),
+          throwsA(
+            isA<ChatParcelaApiException>().having(
+              (error) => error.estado,
+              'estado',
+              403,
+            ),
+          ),
+        );
+        await sincronizacion.abrir(_parcela);
+        expect(rutas, ['MobileMessage.php', 'MobileGetMessage.php']);
+        rutas.clear();
+      }
+      expect(await local.pendientesServidor(_trabajador), hasLength(2));
+    },
+  );
+
   test(
     'el 404 de texto conserva los pendientes y deja enviar observaciones y leer el chat',
     () async {
@@ -110,7 +194,7 @@ void main() {
       });
       addTearDown(cliente.close);
       final sincronizacion = ChatParcelasSync(
-        usuario: _usuario,
+        usuario: _usuarioConRol('Supervisor'),
         api: ChatParcelaApi(client: cliente),
         terrenos: () => [_terreno()],
         crearRepositorio: (_) => local,
@@ -279,7 +363,7 @@ void main() {
       addTearDown(cliente.close);
       var tieneCicloActivo = false;
       final sincronizacion = ChatParcelasSync(
-        usuario: _usuario,
+        usuario: _usuarioConRol('Supervisor'),
         api: ChatParcelaApi(client: cliente),
         terrenos: () => [_terreno(tieneCicloActivo: tieneCicloActivo)],
         crearRepositorio: (_) => local,

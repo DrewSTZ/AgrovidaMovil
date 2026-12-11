@@ -48,6 +48,10 @@ class AuthenticatedUser {
   bool get puedeCrearActividades =>
       esAdministrador && workerPublicId.trim().isNotEmpty;
 
+  bool get puedeCrearObservaciones =>
+      role.trim().toLowerCase() == 'supervisor' &&
+      workerPublicId.trim().isNotEmpty;
+
   bool get puedeEjecutarActividades =>
       workerPublicId.trim().isNotEmpty &&
       switch (role.trim().toLowerCase()) {

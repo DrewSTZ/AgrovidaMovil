@@ -110,6 +110,12 @@ class ChatParcelaApi {
     required String clientPublicId,
     required ObservacionCampo observacion,
   }) async {
+    if (!usuario.puedeCrearObservaciones) {
+      throw const ChatParcelaApiException(
+        'Solo un supervisor puede crear observaciones.',
+        estado: 403,
+      );
+    }
     if (observacion.parcelaPublicId != parcelaPublicId) {
       throw ArgumentError('La observación pertenece a otra parcela.');
     }

@@ -166,7 +166,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         oldWidget.authenticatedUser.publicId !=
             widget.authenticatedUser.publicId ||
         oldWidget.authenticatedUser.accessToken !=
-            widget.authenticatedUser.accessToken) {
+            widget.authenticatedUser.accessToken ||
+        oldWidget.authenticatedUser.puedeCrearObservaciones !=
+            widget.authenticatedUser.puedeCrearObservaciones) {
       _chatParcelas.dispose();
       _chatParcelas = _crearChatParcelas();
     }

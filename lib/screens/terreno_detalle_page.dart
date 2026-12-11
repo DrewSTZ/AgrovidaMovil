@@ -53,6 +53,9 @@ class _TerrenoDetallePageState extends State<TerrenoDetallePage> {
   late final ObservacionStore _store;
   late final ActividadStore _actividadStore;
 
+  bool get _puedeCrearObservaciones =>
+      widget.authenticatedUser?.puedeCrearObservaciones == true;
+
   List<Actividad> get _actividadesVisibles {
     final user = widget.authenticatedUser;
     final workerId = user?.workerPublicId.trim().toLowerCase() ?? '';
@@ -175,11 +178,12 @@ class _TerrenoDetallePageState extends State<TerrenoDetallePage> {
                         ),
                       ),
                       Text('${_store.observaciones.length} registros'),
-                      IconButton(
-                        tooltip: 'Nueva observación',
-                        onPressed: _showObservationDialog,
-                        icon: const Icon(Icons.add_comment_outlined),
-                      ),
+                      if (_puedeCrearObservaciones)
+                        IconButton(
+                          tooltip: 'Nueva observación',
+                          onPressed: _showObservationDialog,
+                          icon: const Icon(Icons.add_comment_outlined),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -200,8 +204,12 @@ class _TerrenoDetallePageState extends State<TerrenoDetallePage> {
                       icon: Icons.notes_outlined,
                       message:
                           'Todavía no hay observaciones para este terreno.',
-                      actionLabel: 'Agregar la primera',
-                      onAction: () => _showObservationDialog(),
+                      actionLabel: _puedeCrearObservaciones
+                          ? 'Agregar la primera'
+                          : null,
+                      onAction: _puedeCrearObservaciones
+                          ? _showObservationDialog
+                          : null,
                     )
                   else
                     for (final observacion in _store.observaciones)
@@ -220,6 +228,7 @@ class _TerrenoDetallePageState extends State<TerrenoDetallePage> {
   }
 
   Future<void> _showObservationDialog([Observacion? observacion]) async {
+    if (observacion == null && !_puedeCrearObservaciones) return;
     final controller = TextEditingController(text: observacion?.texto ?? '');
     final formKey = GlobalKey<FormState>();
     final text = await showDialog<String>(
@@ -265,7 +274,11 @@ class _TerrenoDetallePageState extends State<TerrenoDetallePage> {
       ),
     );
     controller.dispose();
-    if (text == null || !mounted) return;
+    if (text == null ||
+        !mounted ||
+        (observacion == null && !_puedeCrearObservaciones)) {
+      return;
+    }
 
     await _runAction(
       () => observacion == null

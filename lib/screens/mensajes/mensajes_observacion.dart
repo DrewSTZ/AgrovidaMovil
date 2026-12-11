@@ -6,7 +6,12 @@ extension _MensajesObservacion on _MensajesPageState {
   Future<void> _crearObservacion(GrupoChatParcela grupo) async {
     final login = _cuenta?.publicId;
     final cuenta = _cuentaGrupo;
-    if (login == null || cuenta == null || _creandoObservacion) return;
+    if (!widget.authenticatedUser.puedeCrearObservaciones ||
+        login == null ||
+        cuenta == null ||
+        _creandoObservacion) {
+      return;
+    }
     if (grupo.impedimentoObservacion case final mensaje?) {
       ScaffoldMessenger.of(
         context,
@@ -27,6 +32,11 @@ extension _MensajesObservacion on _MensajesPageState {
               _cuenta?.publicId != login ||
               _cuentaGrupo?.publicId != cuenta.publicId) {
             throw ArgumentError('La sesión cambió. Vuelve a abrir Mensajes.');
+          }
+          if (!widget.authenticatedUser.puedeCrearObservaciones) {
+            throw ArgumentError(
+              'Solo un supervisor puede crear observaciones.',
+            );
           }
           final vigente = _grupos(cuenta, '')
               .where((candidato) => candidato.publicId == grupo.publicId)
